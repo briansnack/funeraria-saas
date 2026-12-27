@@ -8,13 +8,14 @@ begin;
 
 do $$
 declare
-  a uuid; b uuid; usuario_a uuid; usuario_b uuid;
+  a uuid; b uuid; usuario_a uuid; usuario_b uuid; funcionario uuid;
   sala_a uuid; sala_b uuid;
   a1 uuid; a2 uuid; b1 uuid;
   velorio_b uuid;
   email_a text := gen_random_uuid() || '@teste.invalid';
   token bytea := sha256(gen_random_uuid()::text::bytea);
   vencido bytea := sha256(gen_random_uuid()::text::bytea);
+  codigo bytea := sha256('codigo');
   t text; n int; caso record; obtido text;
   novo text := 'insert into atendimentos (funeraria_id, falecido_nome, data_obito, responsavel_nome, responsavel_cpf_cifrado, responsavel_telefone_cifrado)
                 values ($1, ''Falecido Fictício'', ''2026-01-01'', ''Responsável Fictício'', ''x'', ''x'') returning id';
@@ -28,12 +29,27 @@ begin
   select usuario_id, funeraria_id into usuario_b, b from criar_conta('Empresa B', 'Usuário B', gen_random_uuid() || '@teste.invalid', 'hash-b');
   assert (select (l.usuario_id, l.funeraria_id, l.senha_hash) = (usuario_a, a, 'hash-a') from buscar_login(email_a) l), 'buscar_login';
   perform criar_sessao(usuario_a, token, now() + interval '8 hours');
-  assert (select (s.usuario_id, s.funeraria_id, s.nome, s.email, s.funeraria_nome) = (usuario_a, a, 'Usuário A', email_a, 'Empresa A')
+  assert (select (s.usuario_id, s.funeraria_id, s.nome, s.email, s.papel, s.funeraria_nome) = (usuario_a, a, 'Usuário A', email_a, 'dono', 'Empresa A')
           from buscar_sessao(token) s), 'buscar_sessao';
   perform criar_sessao(usuario_a, vencido, now() - interval '1 second');
   assert not exists (select from buscar_sessao(vencido)), 'sessão vencida aceita';
   perform encerrar_sessao(token);
   assert not exists (select from buscar_sessao(token)), 'sessão encerrada aceita';
+
+  -- Recuperação de senha: código certo funciona uma vez, derruba sessões e trava após cinco erros
+  perform criar_sessao(usuario_a, token, now() + interval '8 hours');
+  assert not exists (select from criar_recuperacao('ninguem@teste.invalid', codigo, now() + interval '1 hour')), 'recuperação sem conta';
+  assert (select nome = 'Usuário A' from criar_recuperacao(upper(email_a), codigo, now() + interval '1 hour')), 'criar_recuperacao';
+  assert not redefinir_senha(email_a, sha256('errado'), 'hash-x'), 'aceitou código errado';
+  assert redefinir_senha(email_a, codigo, 'hash-novo'), 'recusou código certo';
+  assert (select senha_hash = 'hash-novo' from buscar_login(email_a)), 'senha não mudou';
+  assert not exists (select from buscar_sessao(token)), 'sessão antiga continuou valendo';
+  assert not redefinir_senha(email_a, codigo, 'hash-x'), 'código usado duas vezes';
+  perform criar_recuperacao(email_a, codigo, now() - interval '1 second');
+  assert not redefinir_senha(email_a, codigo, 'hash-x'), 'aceitou código vencido';
+  perform criar_recuperacao(email_a, codigo, now() + interval '1 hour');
+  for n in 1..5 loop perform redefinir_senha(email_a, sha256('errado'), 'hash-x'); end loop;
+  assert not redefinir_senha(email_a, codigo, 'hash-x'), 'aceitou código após cinco erros';
 
   -- Dados das duas empresas
   perform set_config('app.funeraria_id', b::text, true);
@@ -41,6 +57,7 @@ begin
   execute novo into b1 using b;
   insert into velorios (funeraria_id, atendimento_id, sala_id, inicio, fim)
   values (b, b1, sala_b, '2026-01-02 08:00Z', '2026-01-02 12:00Z') returning id into velorio_b;
+  insert into auditoria (funeraria_id, usuario_id, acao, entidade, entidade_id) values (b, usuario_b, 'criar', 'atendimento', b1);
 
   perform set_config('app.funeraria_id', a::text, true);
   insert into salas (funeraria_id, nome) values (a, 'Sala') returning id into sala_a;
@@ -51,7 +68,7 @@ begin
   insert into auditoria (funeraria_id, usuario_id, acao, entidade, entidade_id) values (a, usuario_a, 'criar', 'atendimento', a1);
 
   -- A não lê, altera nem apaga dados de B
-  foreach t in array array['salas', 'atendimentos', 'documentos', 'velorios'] loop
+  foreach t in array array['salas', 'atendimentos', 'documentos', 'velorios', 'auditoria', 'usuarios'] loop
     execute format('select count(*) from %I where funeraria_id <> $1', t) into n using a;
     assert n = 0, 'A leu ' || t || ' de B';
   end loop;
@@ -63,6 +80,17 @@ begin
   assert not found, 'A alterou velório de B';
   delete from velorios where id = velorio_b;
   assert not found, 'A apagou velório de B';
+  update usuarios set ativo = false where id = usuario_b;
+  assert not found, 'A desativou usuário de B';
+
+  -- Funcionário nasce sem poder de dono e, desativado, perde login, sessão e recuperação
+  insert into usuarios (funeraria_id, nome, email, senha_hash) values (a, 'Funcionário', 'f' || email_a, 'hash-f') returning id into funcionario;
+  assert (select papel = 'funcionario' from usuarios where id = funcionario), 'papel inicial';
+  perform criar_sessao(funcionario, token, now() + interval '8 hours');
+  update usuarios set ativo = false where id = funcionario;
+  assert not exists (select from buscar_login('f' || email_a)), 'login de usuário desativado';
+  assert not exists (select from buscar_sessao(token)), 'sessão de usuário desativado';
+  assert not exists (select from criar_recuperacao('f' || email_a, codigo, now() + interval '1 hour')), 'recuperação de usuário desativado';
 
   -- Comandos que o banco precisa recusar. O código esperado faz parte do teste:
   -- um erro diferente (digitação, por exemplo) não conta como bloqueio.
@@ -88,7 +116,11 @@ begin
       ('ler sessoes', '42501', 'select 1 from sessoes'),
       ('criar sessão direto', '42501', format('insert into sessoes values (%L, %L, %L, now())', token, usuario_b, b)),
       ('ler senha_hash', '42501', 'select senha_hash from usuarios'),
-      ('ler auditoria', '42501', 'select 1 from auditoria'),
+      ('ler recuperacoes', '42501', 'select 1 from recuperacoes'),
+      ('usuário em nome de B', '42501', format('insert into usuarios (funeraria_id, nome, email, senha_hash) values (%L, ''x'', ''x'', ''x'')', b)),
+      ('criar dono direto', '42501', format('insert into usuarios (funeraria_id, nome, email, senha_hash, papel) values (%L, ''x'', ''x'', ''x'', ''dono'')', a)),
+      ('mudar papel', '42501', 'update usuarios set papel = ''dono'''),
+      ('mudar senha direto', '42501', 'update usuarios set senha_hash = ''x'''),
       ('alterar auditoria', '42501', 'update auditoria set acao = ''x'''),
       ('apagar auditoria', '42501', 'delete from auditoria'),
       ('apagar atendimento', '42501', 'delete from atendimentos'),
@@ -124,7 +156,7 @@ begin
 
   -- Sem empresa definida, com dados existentes: nada aparece e nada é gravado
   perform set_config('app.funeraria_id', '', true);
-  foreach t in array array['salas', 'atendimentos', 'documentos', 'velorios'] loop
+  foreach t in array array['salas', 'atendimentos', 'documentos', 'velorios', 'auditoria', 'usuarios'] loop
     execute format('select count(*) from %I', t) into n;
     assert n = 0, t || ' visível sem empresa definida';
   end loop;
