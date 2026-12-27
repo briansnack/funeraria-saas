@@ -152,6 +152,7 @@ function Documentos({ a, mudar }) {
   return (
     <section>
       <h2>Documentos <span className="contagem">{entregues} de {a.documentos.length} entregues</span></h2>
+      <progress value={entregues} max={a.documentos.length} aria-hidden="true" />
       <Alerta erro={erro} />
       <ul className="documentos">
         {a.documentos.map((d) => (

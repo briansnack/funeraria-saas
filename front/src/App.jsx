@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { api } from './api.js'
 import { Sessao, useEnvio, useSessao } from './ganchos.js'
-import { Alerta, Carregando, Falha } from './componentes.jsx'
+import { Alerta, BotaoTema, Carregando, Falha } from './componentes.jsx'
 import { CriarConta, Entrar } from './telas/Acesso.jsx'
 import Atendimentos from './telas/Atendimentos.jsx'
 import Formulario from './telas/Formulario.jsx'
@@ -100,6 +100,7 @@ function Protegida() {
           </nav>
           <div className="conta">
             <span>{usuario.nome}</span>
+            <BotaoTema />
             <button type="button" onClick={sair} disabled={enviando}>Sair</button>
           </div>
         </div>

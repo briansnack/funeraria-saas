@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { STATUS, digitos } from './formato.js'
 
@@ -31,6 +31,41 @@ export function CampoMascara({ mascara, aoMudar, ...props }) {
     el.setSelectionRange(posicao, posicao)
   }
   return <Campo type="text" inputMode="numeric" onChange={mudar} {...props} />
+}
+
+// O tema inicial é definido por public/tema.js, antes de o React carregar.
+export function BotaoTema() {
+  const raiz = document.documentElement
+  const [tema, setTema] = useState(raiz.dataset.tema)
+  const outro = tema === 'escuro' ? 'claro' : 'escuro'
+
+  function trocar({ currentTarget }) {
+    const aplicar = () => {
+      raiz.dataset.tema = outro
+      flushSync(() => setTema(outro))
+    }
+    try {
+      localStorage.setItem('tema', outro)
+    } catch {
+      // Sem armazenamento, a escolha vale até recarregar a página.
+    }
+    if (!document.startViewTransition) return aplicar()
+    // O novo tema se abre em círculo a partir do botão (animação "revelar" no CSS).
+    const { left, top, width, height } = currentTarget.getBoundingClientRect()
+    raiz.style.setProperty('--x', `${left + width / 2}px`)
+    raiz.style.setProperty('--y', `${top + height / 2}px`)
+    document.startViewTransition(aplicar)
+  }
+
+  return (
+    <button type="button" className="tema" onClick={trocar} aria-label={`Mudar para o modo ${outro}`} title={`Modo ${outro}`}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {outro === 'claro'
+          ? <><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></>
+          : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />}
+      </svg>
+    </button>
+  )
 }
 
 export const Alerta = ({ erro, children }) =>

@@ -1,7 +1,24 @@
 import { Link, useLocation } from 'react-router'
 import { api } from '../api.js'
-import { Alerta, Campo } from '../componentes.jsx'
+import { Alerta, BotaoTema, Campo } from '../componentes.jsx'
 import { useEnvio, useSessao } from '../ganchos.js'
+
+// Arcos de um portal com luz ao fundo, o mesmo desenho do ícone. Só decoração.
+const Portal = () => (
+  <svg className="portal" viewBox="0 0 400 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="luz">
+        <stop offset="0" stopColor="#f3c67f" stopOpacity=".6" />
+        <stop offset="1" stopColor="#f3c67f" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+    <ellipse className="luz" cx="200" cy="300" rx="190" ry="250" fill="url(#luz)" />
+    {[60, 95, 130, 165].map((r, i) => (
+      <path key={r} pathLength="1" style={{ animationDelay: `${i * 150}ms`, opacity: 0.85 - i * 0.2 }}
+        d={`M${200 - r} 520V230a${r} ${r} 0 0 1 ${2 * r} 0V520`} />
+    ))}
+  </svg>
+)
 
 // Campos sem estado: a senha fica só no input e some com a tela.
 function Acesso({ titulo, rota, botao, enviandoTexto, campos, rodape }) {
@@ -18,8 +35,10 @@ function Acesso({ titulo, rota, botao, enviandoTexto, campos, rodape }) {
     <div className="acesso">
       <title>{titulo}</title>
       <div className="acesso-faixa">
+        <Portal />
         <p>Atendimentos, documentos e agenda de velórios da sua funerária.</p>
       </div>
+      <BotaoTema />
       <main>
         <h1>{titulo}</h1>
         {motivo === 'expirou' && !erro && <p className="aviso" role="status">Sua sessão terminou. Entre novamente para continuar.</p>}

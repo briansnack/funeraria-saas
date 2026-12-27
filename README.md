@@ -17,6 +17,7 @@ Projeto de estudo e portfólio. Todos os dados de exemplo são fictícios.
 - Checklist de documentos criado junto com cada atendimento
 - Agenda semanal de velórios por sala, sem conflito de horário
 - Cancelamento que libera a sala automaticamente
+- Modo claro e escuro, com a escolha guardada no navegador
 
 ## Segurança
 
