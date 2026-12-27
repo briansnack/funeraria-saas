@@ -60,17 +60,22 @@ main:focus { outline: none; }
 .topo-dentro { display: flex; align-items: center; gap: 0 2rem; max-width: 76rem; margin: auto; padding: 0 1.5rem; }
 .empresa { display: flex; align-items: center; gap: .625rem; font-weight: 600; }
 .empresa::before { content: ""; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 6px; background: url(/icone.svg) center / cover; }
-.topo nav { display: flex; gap: 1.5rem; margin-right: auto; }
+.topo nav { display: flex; gap: 1.5rem; margin-right: auto; white-space: nowrap; }
 .topo nav a { padding: .875rem 0; border-top: 3px solid transparent; color: #d3dfdf; text-decoration: none; border-bottom: 3px solid transparent; transition: color .2s, border-color .2s; }
 .topo nav a:hover { color: #fff; border-bottom-color: rgb(255 255 255 / .35); }
 .topo nav a.active { color: #fff; border-bottom-color: #ebb96d; }
-.conta { display: flex; align-items: center; gap: 1rem; color: #d3dfdf; }
+.conta { display: flex; align-items: center; gap: 1rem; color: #d3dfdf; white-space: nowrap; }
 .conta button:not(.tema) { min-height: 2.75rem; padding: 0 .5rem; border: 0; background: none; color: #fff; text-decoration: underline; text-underline-offset: .18em; }
 
-.tema { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid transparent; border-radius: 50%; background: none; color: inherit; transition: background .2s; }
-.tema:hover { background: rgb(128 160 160 / .25); }
-.tema svg { width: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: rotate .4s; }
+.tema, .voltar { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid transparent; border-radius: 50%; background: none; color: inherit; transition: background .2s; }
+:is(.tema, .voltar):hover { background: rgb(128 160 160 / .25); }
+:is(.tema, .voltar) svg { width: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: rotate .4s; }
 .tema:hover svg { rotate: 25deg; }
+.voltar { margin: -.5rem 0 .75rem; }
+.pagina > .voltar { border-color: var(--linha); background: var(--papel); }
+.pagina > .voltar:hover { border-color: var(--acao); color: var(--acao); }
+.voltar svg { transition: translate .2s; }
+.voltar:hover svg { translate: -3px; }
 
 .pagina { max-width: 76rem; margin: auto; padding: 1.75rem 1.5rem 4rem; }
 .cabecalho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; }
@@ -152,7 +157,6 @@ legend + * { clear: both; }
 .par { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.25rem; }
 
 /* Detalhe */
-.trilha { margin-bottom: .5rem; }
 .nome { flex: 1 1 18rem; font: 400 2.375rem/1.2 Constantia, Georgia, "Noto Serif", serif; }
 .situacao { display: flex; flex-wrap: wrap; width: fit-content; margin: 1.25rem 0 0; padding: 3px; border: 1px solid var(--linha); border-radius: 10px; background: var(--papel); }
 .situacao[aria-busy="true"] { opacity: .65; }
@@ -237,6 +241,7 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 /* Entrar e criar conta */
 .acesso { position: relative; display: grid; grid-template-columns: minmax(16rem, 1fr) 1fr; min-height: 100vh; background: var(--papel); }
 .acesso > .tema { position: absolute; top: 1rem; right: 1rem; z-index: 1; }
+.acesso > .voltar { position: absolute; top: 1rem; left: 1rem; z-index: 1; margin: 0; color: #fff; }
 .acesso-faixa { position: relative; display: flex; align-items: flex-end; padding: 3rem; overflow: hidden; background: linear-gradient(#142225, #24403f); color: #fff; }
 .portal { position: absolute; inset: 0; width: 100%; height: 100%; }
 .portal path { fill: none; stroke: #f3d9ae; stroke-width: 1.5; stroke-dasharray: 1; animation: desenhar 1.8s ease-in-out backwards; }
@@ -252,7 +257,20 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 .acesso form { margin-bottom: 1.5rem; }
 .acesso .principal { width: 100%; margin-top: .5rem; }
 
+/* Passagem do login para o sistema: a faixa toma a tela e o portal se aproxima até sumir.
+   Fora da animação é invisível; quem pede menos movimento vê a página direto. */
+.entrada { position: fixed; inset: 0; z-index: 5; overflow: hidden; opacity: 0; pointer-events: none; background: var(--papel); animation: atravessar 1.3s ease-in; }
+.entrada > div { position: absolute; inset: 0; background: linear-gradient(#142225, #24403f); animation: abrir .6s ease-in-out backwards; }
+/* Mesmo tamanho e lugar do portal do login; daí ele vai para o centro e se aproxima. */
+.entrada .portal { left: 50%; width: 50vw; margin-left: -25vw; transform-origin: 50% 58%; mask: linear-gradient(#000 60%, transparent 95%); animation: aproximar 1.3s ease-in; }
+.entrada .portal path { animation: none; }
+.entrada ~ .pagina { animation: chegar .7s .6s ease-out backwards; }
+
 /* Movimento */
+@keyframes atravessar { 0%, 50% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes abrir { from { inset: 0 50% 0 0; } }
+@keyframes aproximar { 0%, 30% { scale: 1; } 100% { scale: 6; } }
+@keyframes chegar { from { opacity: 0; translate: 0 3rem; } }
 @keyframes surgir { from { opacity: 0; translate: 0 8px; } }
 @keyframes girar { to { rotate: 1turn; } }
 @keyframes desenhar { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
@@ -265,6 +283,7 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
   100% { opacity: 0; transform: translate(0, -390px); }
 }
 @keyframes respirar { from { opacity: .65; scale: .95; } to { opacity: 1; scale: 1.05; } }
+@keyframes abrir-abaixo { from { inset: 0 0 calc(100% - 13rem); } }
 @keyframes revelar { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(150vmax at var(--x) var(--y)); } }
 
 .lista tbody tr, .detalhe section, .agenda > li, .ficha, .salas, .historico > li, .equipe { animation: surgir .35s ease-out backwards; }
@@ -282,6 +301,7 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 }
 
 @media (max-width: 60rem) {
+  .conta span { display: none; }
   .detalhe { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .agenda section { grid-template-columns: minmax(0, 1fr); }
 }
@@ -291,10 +311,9 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
   .topo-dentro { flex-wrap: wrap; padding: .25rem 1rem 0; }
   .empresa { flex: 1; }
   .conta { gap: .25rem; }
-  .conta span { display: none; }
   .ficha, .detalhe section, .salas { padding: 1.125rem 1rem; }
   .agenda > li, .historico > li, .equipe li { padding-inline: 1rem; }
-  .topo nav { gap: 1rem; overflow-x: auto; white-space: nowrap; }
+  .topo nav { gap: 1rem; overflow-x: auto; }
   .topo nav { order: 1; width: 100%; }
   .pagina { padding: 1.25rem 1rem 3rem; }
   .nome { font-size: 1.875rem; }
@@ -319,6 +338,8 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
   .acesso-faixa { min-height: 13rem; padding: 1.25rem 1rem; }
   .acesso > .tema { color: #fff; }
   .portal { inset: -2rem 0 auto; height: auto; }
+  .entrada > div { animation-name: abrir-abaixo; }
+  .entrada .portal { width: 100vw; margin-left: -50vw; }
   .acesso-faixa p { font-size: 1.0625rem; }
   .acesso main { padding: 1.5rem 1rem; }
 }

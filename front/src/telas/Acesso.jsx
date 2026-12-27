@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { api } from '../api.js'
-import { Alerta, BotaoTema, Campo } from '../componentes.jsx'
+import { Alerta, BotaoTema, BotaoVoltar, Campo } from '../componentes.jsx'
 import { useEnvio, useSessao } from '../ganchos.js'
 
 // Pontos de luz que sobem pelo portal: [x, raio, duração em s, atraso em s, desvio lateral].
@@ -39,8 +39,16 @@ const Portal = () => (
   </svg>
 )
 
+// Depois do login, o portal cresce, a pessoa passa por ele e a página aparece do outro lado.
+// Só decoração: não recebe cliques, então ninguém precisa esperar o fim para usar o sistema.
+export const Entrada = ({ aoTerminar }) => (
+  <div className="entrada" aria-hidden="true" onAnimationEnd={(e) => e.target === e.currentTarget && aoTerminar()}>
+    <div><Portal /></div>
+  </div>
+)
+
 // Campos sem estado: a senha fica só no input e some com a tela.
-function Acesso({ titulo, botao, enviandoTexto, campos, acao, aviso, ajuda, rodape }) {
+function Acesso({ titulo, botao, enviandoTexto, campos, acao, aviso, ajuda, rodape, aoVoltar }) {
   const { enviando, erro, enviar, form } = useEnvio()
 
   function aoEnviar(e) {
@@ -56,6 +64,7 @@ function Acesso({ titulo, botao, enviandoTexto, campos, acao, aviso, ajuda, roda
         <Portal />
         <p>Atendimentos, documentos e agenda de velórios da sua funerária.</p>
       </div>
+      {aoVoltar && <BotaoVoltar aoVoltar={aoVoltar} />}
       <BotaoTema />
       <main>
         <h1>{titulo}</h1>
@@ -102,14 +111,14 @@ export function Entrar() {
       botao="Entrar"
       enviandoTexto="Entrando…"
       campos={[EMAIL, { name: 'senha', rotulo: 'Senha', type: 'password', autoComplete: 'current-password' }]}
-      acao={async (corpo) => setSessao({ usuario: await api('/auth/login', { metodo: 'POST', corpo }) })}
+      acao={async (corpo) => setSessao({ usuario: await api('/auth/login', { metodo: 'POST', corpo }), entrou: true })}
       aviso={aviso}
       ajuda={(erro, form) => ['credenciais_invalidas', 'muitas_tentativas'].includes(erro?.codigo) && (
         <button type="button" className="botao" onClick={() => setRecuperacao({ email: form.current.elements.email.value })}>
           Esqueci a senha
         </button>
       )}
-      rodape={<p>Ainda não tem conta? <Link to="/criar-conta" state={state}>Criar conta</Link></p>}
+      rodape={<p>Ainda não tem conta? <Link to="/criar-conta" replace state={state}>Criar conta</Link></p>}
     />
   )
 }
@@ -132,6 +141,7 @@ function Recuperar({ emailInicial, aoVoltar, aoConcluir }) {
           await api('/auth/recuperar', { metodo: 'POST', corpo })
           setEmail(corpo.email)
         }}
+        aoVoltar={aoVoltar}
         rodape={voltar}
       />
     )
@@ -152,6 +162,7 @@ function Recuperar({ emailInicial, aoVoltar, aoConcluir }) {
         await api('/auth/redefinir', { metodo: 'POST', corpo: { ...corpo, email } })
         aoConcluir()
       }}
+      aoVoltar={() => setEmail(null)}
       rodape={(
         <div className="acoes">
           <button type="button" className="botao" onClick={() => setEmail(null)}>Pedir outro código</button>
@@ -164,6 +175,7 @@ function Recuperar({ emailInicial, aoVoltar, aoConcluir }) {
 
 export function CriarConta() {
   const { setSessao } = useSessao()
+  const navegar = useNavigate()
   return (
     <Acesso
       titulo="Criar conta"
@@ -175,8 +187,9 @@ export function CriarConta() {
         EMAIL,
         { ...SENHA_NOVA, rotulo: 'Senha' },
       ]}
-      acao={async (corpo) => setSessao({ usuario: await api('/auth/cadastro', { metodo: 'POST', corpo }) })}
-      rodape={<p>Já tem conta? <Link to="/entrar">Entrar</Link></p>}
+      acao={async (corpo) => setSessao({ usuario: await api('/auth/cadastro', { metodo: 'POST', corpo }), entrou: true })}
+      aoVoltar={() => navegar('/entrar', { replace: true })}
+      rodape={<p>Já tem conta? <Link to="/entrar" replace>Entrar</Link></p>}
     />
   )
 }

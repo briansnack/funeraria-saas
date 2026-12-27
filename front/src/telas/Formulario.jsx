@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { api } from '../api.js'
 import { Alerta, Campo, CampoMascara, Carregando, Falha } from '../componentes.jsx'
 import { diaLocal, digitos, mascaraCpf, mascaraTelefone, paraIso, paraLocal } from '../formato.js'
-import { useBusca, useEnvio } from '../ganchos.js'
+import { useBusca, useEnvio, useVoltar } from '../ganchos.js'
 
 export default function Formulario() {
   const { id } = useParams()
@@ -30,7 +30,7 @@ function Ficha({ atendimento: a }) {
     sepultamentoEm: a?.sepultamentoEm ? paraLocal(a.sepultamentoEm) : '',
     observacoes: a?.observacoes ?? '',
   })
-  const voltar = a ? `/atendimentos/${a.id}` : '/atendimentos'
+  const voltar = useVoltar()
   const titulo = a ? 'Editar atendimento' : 'Novo atendimento'
 
   const mudar = (nome, valor) => setV((atual) => ({ ...atual, [nome]: valor }))
@@ -92,7 +92,7 @@ function Ficha({ atendimento: a }) {
       <Alerta erro={erro} />
       <div className="acoes">
         <button className="botao principal" disabled={enviando}>{enviando ? 'Salvando…' : a ? 'Salvar alterações' : 'Registrar atendimento'}</button>
-        <Link className="botao" to={voltar}>Voltar sem salvar</Link>
+        <button type="button" className="botao" onClick={voltar}>Voltar sem salvar</button>
       </div>
     </form>
   )

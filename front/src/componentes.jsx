@@ -68,6 +68,12 @@ export function BotaoTema() {
   )
 }
 
+export const BotaoVoltar = ({ aoVoltar }) => (
+  <button type="button" className="voltar" onClick={aoVoltar} aria-label="Voltar" title="Voltar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5.5 4.5 12l6.5 6.5" /></svg>
+  </button>
+)
+
 export const Alerta = ({ erro, children }) =>
   erro ? (
     <div className="alerta" role="alert">

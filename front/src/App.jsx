@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { api } from './api.js'
-import { Sessao, useEnvio, useSessao } from './ganchos.js'
-import { Alerta, BotaoTema, Carregando, Falha } from './componentes.jsx'
-import { CriarConta, Entrar } from './telas/Acesso.jsx'
+import { Sessao, useEnvio, useSessao, useVoltar } from './ganchos.js'
+import { Alerta, BotaoTema, BotaoVoltar, Carregando, Falha } from './componentes.jsx'
+import { CriarConta, Entrada, Entrar } from './telas/Acesso.jsx'
 import Atendimentos from './telas/Atendimentos.jsx'
 import Formulario from './telas/Formulario.jsx'
 import Detalhe from './telas/Detalhe.jsx'
@@ -36,6 +36,7 @@ export default function App() {
 
   return (
     <Sessao value={{ ...sessao, setSessao }}>
+      {sessao.entrou && <Entrada aoTerminar={() => setSessao((s) => ({ ...s, entrou: false }))} />}
       <Routes>
         <Route element={<Publica />}>
           <Route path="/entrar" element={<Entrar />} />
@@ -73,6 +74,7 @@ function Protegida() {
   const { usuario, motivo, setSessao } = useSessao()
   const { pathname, search } = useLocation()
   const { enviando, erro, enviar } = useEnvio()
+  const voltar = useVoltar()
   const conteudo = useRef(null)
   const primeira = useRef(true)
 
@@ -121,6 +123,7 @@ function Protegida() {
         </div>
       </header>
       <main id="conteudo" className="pagina" tabIndex={-1} ref={conteudo}>
+        {voltar && <BotaoVoltar aoVoltar={voltar} />}
         <Alerta erro={erro} />
         <Outlet />
       </main>

@@ -16,7 +16,6 @@ export default function Detalhe() {
     <>
       {/* O nome do falecido não vai no título: ele ficaria no histórico do navegador. */}
       <title>Atendimento</title>
-      <p className="trilha"><Link to="/atendimentos">Atendimentos</Link></p>
       <p className="aviso" role="status">{aviso}</p>
       {erro ? <Falha erro={erro} aoTentar={recarregar} />
         : dados ? <Atendimento a={dados} mudar={mudar} avisar={setAviso} />
@@ -30,7 +29,7 @@ function Atendimento({ a, mudar, avisar }) {
     <article>
       <div className="cabecalho">
         <h1 className="nome">{a.falecidoNome}</h1>
-        <Link className="botao" to="editar">Editar dados</Link>
+        <Link className="botao" to="editar" replace>Editar dados</Link>
       </div>
       <Situacao a={a} mudar={mudar} avisar={avisar} />
       <div className="detalhe">
