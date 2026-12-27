@@ -14,6 +14,8 @@ export const ambiente = {
   NODE_ENV: 'development',
   ORIGEM_FRONT: ORIGEM,
   CHAVE_CIFRA: randomBytes(32).toString('base64'),
+  EMAIL_USUARIO: '',
+  EMAIL_SENHA: '',
   PGDATABASE: database,
   PGUSER: process.env.PGUSER,
   PGPASSWORD: process.env.PGPASSWORD,

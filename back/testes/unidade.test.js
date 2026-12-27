@@ -14,7 +14,11 @@ test('configuração: produção é o padrão e exige origem https', () => {
   assert.throws(() => lerConfig(base), /ORIGEM_FRONT/);
   assert.throws(() => lerConfig({ ...base, ORIGEM_FRONT: 'http://exemplo.test' }), /https/);
   assert.throws(() => lerConfig({ ...base, ORIGEM_FRONT: 'https://exemplo.test/' }), /ORIGEM_FRONT/);
-  const config = lerConfig({ ...base, ORIGEM_FRONT: 'https://exemplo.test' });
+  assert.throws(() => lerConfig({ ...base, ORIGEM_FRONT: 'https://exemplo.test' }), /EMAIL_USUARIO/);
+  const email = { EMAIL_USUARIO: 'x@exemplo.test', EMAIL_SENHA: 'abcd efgh' };
+  assert.throws(() => lerConfig({ ...base, NODE_ENV: 'development', EMAIL_USUARIO: 'x@exemplo.test' }), /EMAIL_SENHA/);
+  const config = lerConfig({ ...base, ...email, ORIGEM_FRONT: 'https://exemplo.test' });
+  assert.equal(config.email.senha, 'abcdefgh');
   assert.equal(config.producao, true);
   assert.equal(config.proxiesConfiaveis, 0);
   assert.equal(config.host, '127.0.0.1');
@@ -65,6 +69,8 @@ test('senha: sal aleatório, parâmetros no hash e fila com teto', async () => {
   assert.equal(await conferirSenha('senha-ficticia-123', a), true);
 });
 
-test('senha nova: aceita seis caracteres com as quatro exigências, inclusive letra com acento', () => {
-  for (const senha of ['Abc12!', 'Áé1#xy']) assert.ok(esquemas.cadastro.shape.senha.safeParse(senha).success, senha);
+test('senha nova: oito caracteres quaisquer bastam', () => {
+  const { senha } = esquemas.cadastro.shape;
+  assert.ok(senha.safeParse('abcdefgh').success);
+  assert.ok(!senha.safeParse('abcdefg').success);
 });

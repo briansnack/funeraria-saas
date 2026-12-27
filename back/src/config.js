@@ -27,7 +27,15 @@ export function lerConfig(env) {
     if (!env[nome]) erros.push(`${nome}: não preenchida`);
   }
 
+  // Senha de app do Gmail. O Google a mostra em blocos separados por espaço, que não fazem parte dela.
+  const email = env.EMAIL_USUARIO || env.EMAIL_SENHA
+    ? { usuario: env.EMAIL_USUARIO, senha: env.EMAIL_SENHA?.replace(/\s/g, '') } : null;
+  if (email ? !email.usuario || !email.senha : producao) {
+    erros.push('EMAIL_USUARIO e EMAIL_SENHA: preencha as duas (obrigatórias em produção)');
+  }
+
   const config = {
+    email,
     producao,
     origemFront,
     chaveCifra,

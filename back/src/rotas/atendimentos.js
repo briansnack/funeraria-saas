@@ -99,14 +99,17 @@ export function rotasAtendimentos({ pool, cifra }) {
     const { params: { id }, body } = validar(req, { params: esquemas.id, body: esquemas.alteracaoAtendimento });
     const { sessao } = res.locals;
     res.json(await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
+      // A trava garante que o status anterior registrado no histórico é o que valia mesmo.
+      const { rows: [anterior] } = await cliente.query('select status from atendimentos where id = $1 for update', [id]);
+      if (!anterior) throw naoEncontrado();
       // Ao cancelar, um gatilho do banco remove o velório e libera a sala.
-      const { rowCount } = await cliente.query(`
+      await cliente.query(`
         update atendimentos set falecido_nome = $3, falecido_cpf_cifrado = $4, data_obito = $5, responsavel_nome = $6,
           responsavel_cpf_cifrado = $7, responsavel_telefone_cifrado = $8, local_sepultamento = $9,
           sepultamento_em = $10, observacoes = $11, status = $2
         where id = $1`, [id, body.status, ...paraColunas(body, sessao.funeraria_id, id)]);
-      if (!rowCount) throw naoEncontrado();
-      await auditar(cliente, sessao, 'alterar', 'atendimento', id);
+      const acao = anterior.status === body.status ? 'alterar' : `situacao_${body.status}`;
+      await auditar(cliente, sessao, acao, 'atendimento', id);
       return buscarAtendimento(cliente, sessao.funeraria_id, id);
     }));
   });
@@ -137,7 +140,8 @@ export function rotasAtendimentos({ pool, cifra }) {
         do update set sala_id = excluded.sala_id, inicio = excluded.inicio, fim = excluded.fim`,
       [sessao.funeraria_id, id, body.salaId, body.inicio, body.fim]);
       const velorio = await buscarVelorio(cliente, id);
-      await auditar(cliente, sessao, 'agendar', 'velorio', velorio.id);
+      // O id do atendimento, porque o velório pode ser removido e o histórico perderia a ligação.
+      await auditar(cliente, sessao, 'agendar', 'velorio', id);
       return velorio;
     }));
   });
@@ -148,7 +152,7 @@ export function rotasAtendimentos({ pool, cifra }) {
     await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
       const { rows: [velorio] } = await cliente.query('delete from velorios where atendimento_id = $1 returning id', [id]);
       if (!velorio) throw naoEncontrado();
-      await auditar(cliente, sessao, 'remover', 'velorio', velorio.id);
+      await auditar(cliente, sessao, 'remover', 'velorio', id);
     });
     res.status(204).end();
   });

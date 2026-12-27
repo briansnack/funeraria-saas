@@ -16,6 +16,7 @@ export const paraUsuario = (sessao) => ({
   id: sessao.usuario_id,
   nome: sessao.nome,
   email: sessao.email,
+  papel: sessao.papel,
   funeraria: { id: sessao.funeraria_id, nome: sessao.funeraria_nome },
 });
 
@@ -46,6 +47,12 @@ export async function abrirSessao(cliente, req, conta, acao) {
 export const enviarCookie = (res, config, token) =>
   res.cookie('sessao', token, { ...opcoesCookie(config), maxAge: DURACAO_MS });
 export const limparCookie = (res, config) => res.clearCookie('sessao', opcoesCookie(config));
+
+// Usado depois de exigirLogin. O papel vem do banco a cada requisição, nunca do navegador.
+export const exigirDono = (req, res, next) => {
+  if (res.locals.sessao.papel !== 'dono') throw new ErroApi(403, 'sem_permissao', 'Só o dono da funerária tem acesso a esta área.');
+  next();
+};
 
 export const exigirLogin = (pool) => async (req, res, next) => {
   const sessao = await buscarSessao(pool, req);

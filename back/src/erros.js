@@ -6,6 +6,9 @@ export class ErroApi extends Error {
 }
 
 export const naoEncontrado = () => new ErroApi(404, 'nao_encontrado', 'Registro não encontrado.');
+// Uma resposta só para código errado, vencido, já usado ou e-mail sem conta.
+export const codigoInvalido = () =>
+  new ErroApi(400, 'codigo_invalido', 'Código incorreto ou vencido. Confira o e-mail ou peça outro código.');
 export const muitasTentativas = () =>
   new ErroApi(429, 'muitas_tentativas', 'Muitas tentativas. Aguarde alguns minutos e tente de novo.');
 

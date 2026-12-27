@@ -4,7 +4,9 @@ import { after, before, mock, test } from 'node:test';
 import { conferirPapel, criarPool, emTransacao } from '../src/banco.js';
 import { ambiente, config, CPF, dados, novaConta, OUTRO_CPF, pool, SENHA, subir, TELEFONE } from './apoio.js';
 
-const SEM_LIMITE = { loginPorIp: 1000, loginPorConta: 1000, cadastroPorIp: 1000 };
+const SEM_LIMITE = { loginPorIp: 1000, loginPorConta: 1000, cadastroPorIp: 1000, codigoPorIp: 1000, codigoPorConta: 1000 };
+const enviados = [];
+const enviarCodigo = async (email) => { enviados.push(email); };
 let api, a, b;
 
 // Cada empresa de teste já nasce com sala, atendimento e velório.
@@ -27,7 +29,7 @@ const verErro = (resposta, status, codigo) => {
 };
 
 before(async () => {
-  api = await subir({ limites: SEM_LIMITE });
+  api = await subir({ limites: SEM_LIMITE, enviarCodigo });
   a = await criarEmpresa();
   b = await criarEmpresa();
 });
@@ -38,7 +40,8 @@ after(async () => {
 
 test('cadastro e login: Usuario do contrato, cookie protegido e resposta sem cache', async () => {
   const { conta, cadastro } = a;
-  assert.deepEqual(Object.keys(cadastro.corpo), ['id', 'nome', 'email', 'funeraria']);
+  assert.deepEqual(Object.keys(cadastro.corpo), ['id', 'nome', 'email', 'papel', 'funeraria']);
+  assert.equal(cadastro.corpo.papel, 'dono');
   assert.equal(cadastro.corpo.funeraria.nome, conta.nomeFuneraria);
   assert.match(cadastro.setCookie, /HttpOnly/);
   assert.match(cadastro.setCookie, /SameSite=Strict/);
@@ -54,7 +57,7 @@ test('cadastro e login: Usuario do contrato, cookie protegido e resposta sem cac
 });
 
 test('produção: cookie Secure', async () => {
-  const producao = await subir({ config: { ...config, producao: true }, limites: SEM_LIMITE });
+  const producao = await subir({ config: { ...config, producao: true }, limites: SEM_LIMITE, enviarCodigo });
   const { setCookie } = await producao.chamar('POST', '/auth/login', { corpo: { email: a.conta.email, senha: SENHA } });
   await producao.fechar();
   assert.match(setCookie, /; Secure/);
@@ -88,6 +91,7 @@ const PROTEGIDAS = [
   ['GET', '/auth/eu'], ['GET', '/salas'], ['POST', '/salas'], ['GET', '/atendimentos'], ['POST', '/atendimentos'],
   ['GET', `/atendimentos/${ID}`], ['PUT', `/atendimentos/${ID}`], ['PATCH', `/atendimentos/${ID}/documentos/${ID}`],
   ['PUT', `/atendimentos/${ID}/velorio`], ['DELETE', `/atendimentos/${ID}/velorio`], ['GET', '/agenda'],
+  ['GET', '/usuarios'], ['POST', '/usuarios'], ['PATCH', `/usuarios/${ID}`], ['GET', '/historico'],
 ];
 test('sem login: todas as rotas protegidas respondem 401', async () => {
   for (const [metodo, rota] of PROTEGIDAS) {
@@ -99,7 +103,8 @@ test('sem login: todas as rotas protegidas respondem 401', async () => {
 
 test('origem errada ou ausente: toda rota que altera dados responde 403', async () => {
   const alteram = [...PROTEGIDAS.filter(([metodo]) => metodo !== 'GET'),
-    ['POST', '/auth/cadastro'], ['POST', '/auth/login'], ['POST', '/auth/logout']];
+    ['POST', '/auth/cadastro'], ['POST', '/auth/login'], ['POST', '/auth/logout'],
+    ['POST', '/auth/recuperar'], ['POST', '/auth/redefinir']];
   for (const [metodo, rota] of alteram) {
     for (const origem of ['https://malicioso.test', 'null', '']) {
       verErro(await api.chamar(metodo, rota, { cookie: a.cookie, origem }), 403, 'origem_invalida');
@@ -217,10 +222,17 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
   const doc = a.atendimento.documentos[0].id;
   const periodo = `inicio=${hora(0)}&fim=${hora(23)}`;
   const casos = [
-    // Cada senha descumpre só uma exigência: tamanho, maiúscula, minúscula, número e símbolo.
-    ...['Ab1!x', 'abc12!', 'ABC12!', 'Abcde!', 'Abc123'].map((senha) =>
-      ['POST', '/auth/cadastro', { ...novaConta(), senha }, 'senha']),
-    ['POST', '/auth/cadastro', { ...novaConta(), senha: `Ab1!${'x'.repeat(125)}` }, 'senha'],
+    ['POST', '/auth/cadastro', { ...novaConta(), senha: 'x'.repeat(7) }, 'senha'],
+    ['POST', '/auth/cadastro', { ...novaConta(), senha: 'x'.repeat(129) }, 'senha'],
+    ['POST', '/auth/recuperar', { email: 'x' }, 'email'],
+    ['POST', '/auth/recuperar', { email: a.conta.email, extra: 1 }, 'extra'],
+    ['POST', '/auth/redefinir', { email: a.conta.email, codigo: '12345', senha: SENHA }, 'codigo'],
+    ['POST', '/auth/redefinir', { email: a.conta.email, codigo: '123456', senha: 'curta' }, 'senha'],
+    ['POST', '/usuarios', { nome: 'x', email: 'x@exemplo.test', senha: SENHA, papel: 'dono' }, 'papel'],
+    ['PATCH', `/usuarios/${ID}`, { ativo: 'sim' }, 'ativo'],
+    ['PATCH', '/usuarios/1', { ativo: true }, 'id'],
+    ['GET', '/historico?antes=1', undefined, 'antes'],
+    ['GET', '/historico?funerariaId=1', undefined, 'funerariaId'],
     ['POST', '/auth/cadastro', { ...novaConta(), email: 'invalido' }, 'email'],
     ['POST', '/auth/cadastro', { ...novaConta(), funerariaId: ID }, 'funerariaId'],
     ['POST', '/auth/login', { email: a.conta.email }, 'senha'],
@@ -295,7 +307,7 @@ test('cifra no banco: sem texto claro; valor trocado entre registros falha sem v
 });
 
 test('limite de tentativas por IP não é burlado por X-Forwarded-For', async () => {
-  const limitada = await subir({ limites: { loginPorIp: 3, loginPorConta: 1000, cadastroPorIp: 2 } });
+  const limitada = await subir({ limites: { ...SEM_LIMITE, loginPorIp: 3, cadastroPorIp: 2 } });
   const log = mock.method(console, 'error', () => {}); // O express-rate-limit avisa do cabeçalho inesperado.
   try {
     for (const [rota, corpo, limite] of [['/auth/login', { email: 'x' }, 3], ['/auth/cadastro', {}, 2]]) {
@@ -319,6 +331,115 @@ test('limite de tentativas por conta: só erros contam e outra conta não é afe
     verErro(await entrar({ email: a.conta.email.toUpperCase() }, SENHA), 429, 'muitas_tentativas');
     assert.equal((await entrar(b.conta, SENHA)).status, 200);
   } finally {
+    await limitada.fechar();
+  }
+});
+
+async function criarFuncionario(empresa) {
+  const { nomeFuneraria, ...corpo } = novaConta();
+  const criado = await empresa.pedir('POST', '/usuarios', corpo);
+  assert.equal(criado.status, 201, criado.texto);
+  const { cookie } = await api.chamar('POST', '/auth/login', { corpo: { email: corpo.email, senha: SENHA } });
+  return { ...criado.corpo, cookie, pedir: (metodo, rota, dado) => api.chamar(metodo, rota, { corpo: dado, cookie }) };
+}
+
+test('equipe: funcionário trabalha nos atendimentos, mas não vê equipe nem histórico', async () => {
+  const f = await criarFuncionario(a);
+  assert.equal(f.papel, 'funcionario');
+  assert.ok(!('senha_hash' in f));
+  assert.equal((await f.pedir('GET', `/atendimentos/${a.atendimento.id}`)).status, 200);
+  for (const [metodo, rota, corpo] of [['GET', '/usuarios'], ['POST', '/usuarios', novaConta()],
+    ['PATCH', `/usuarios/${f.id}`, { ativo: true }], ['GET', '/historico']]) {
+    verErro(await f.pedir(metodo, rota, corpo), 403, 'sem_permissao');
+  }
+  verErro(await a.pedir('POST', '/usuarios', { nome: 'x', email: b.conta.email, senha: SENHA }), 409, 'email_em_uso');
+});
+
+test('equipe: desativar derruba a sessão na hora; dono e usuário de outra empresa não são alterados', async () => {
+  const f = await criarFuncionario(a);
+  verErro(await b.pedir('PATCH', `/usuarios/${f.id}`, { ativo: false }), 404, 'nao_encontrado');
+  verErro(await a.pedir('PATCH', `/usuarios/${a.usuario.id}`, { ativo: false }), 404, 'nao_encontrado');
+  assert.equal((await a.pedir('PATCH', `/usuarios/${f.id}`, { ativo: false })).corpo.ativo, false);
+  verErro(await f.pedir('GET', '/salas'), 401, 'nao_autenticado');
+  verErro(await api.chamar('POST', '/auth/login', { corpo: { email: f.email, senha: SENHA } }), 401, 'credenciais_invalidas');
+  assert.ok(!(await b.pedir('GET', '/usuarios')).texto.includes(f.id));
+});
+
+test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa e não mistura empresas', async () => {
+  const c = await criarEmpresa();
+  const f = await criarFuncionario(c);
+  const rota = `/atendimentos/${c.atendimento.id}`;
+  await f.pedir('PATCH', `${rota}/documentos/${c.atendimento.documentos[0].id}`, { entregue: true });
+  await f.pedir('PUT', rota, dados({ status: 'aberto' }));
+  await f.pedir('PUT', rota, dados({ status: 'cancelado' }));
+  const doFuncionario = (await c.pedir('GET', `/historico?usuarioId=${f.id}`)).corpo;
+  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'entregar', 'login']);
+  assert.equal(doFuncionario.proximo, null);
+  assert.equal(doFuncionario.itens[2].documentoNome, c.atendimento.documentos[0].nome);
+  assert.equal(doFuncionario.itens[2].atendimentoId, c.atendimento.id);
+
+  // O velório saiu com o cancelamento, mas o registro continua ligado ao atendimento.
+  const tudo = (await c.pedir('GET', '/historico')).corpo.itens;
+  assert.equal(tudo.find((i) => i.acao === 'agendar').alvoNome, 'Falecido Teste');
+
+  for (let i = 0; i < 55; i++) await c.pedir('GET', rota);
+  const primeira = (await c.pedir('GET', '/historico')).corpo;
+  const segunda = (await c.pedir('GET', `/historico?antes=${primeira.proximo}`)).corpo;
+  assert.equal(primeira.itens.length, 50);
+  assert.equal(segunda.proximo, null);
+  assert.equal(new Set([...primeira.itens, ...segunda.itens].map((i) => i.id)).size, tudo.length + 55);
+
+  const deB = (await b.pedir('GET', '/historico')).corpo.itens;
+  assert.ok(deB.length && deB.every((i) => !tudo.some((x) => x.id === i.id)));
+  assert.deepEqual((await b.pedir('GET', `/historico?antes=${primeira.proximo}`)).corpo.itens, []);
+});
+
+test('recuperar senha: resposta igual sem conta, código de uso único e sessões antigas derrubadas', async () => {
+  const c = await criarEmpresa();
+  const { email } = c.conta;
+  const recuperar = (corpo) => api.chamar('POST', '/auth/recuperar', { corpo });
+  const redefinir = (codigo, senha, de = email) => api.chamar('POST', '/auth/redefinir', { corpo: { email: de, codigo, senha } });
+  enviados.length = 0;
+
+  const semConta = await recuperar({ email: novaConta().email });
+  const comConta = await recuperar({ email: email.toUpperCase() });
+  assert.deepEqual([semConta.status, semConta.texto], [comConta.status, comConta.texto]);
+  assert.equal(comConta.status, 204);
+  assert.equal(enviados.length, 1);
+  const [{ para, codigo }] = enviados;
+  assert.equal(para, email);
+  assert.match(codigo, /^\d{6}$/);
+
+  const errado = codigo === '000000' ? '000001' : '000000';
+  verErro(await redefinir(errado, 'senha-nova-456'), 400, 'codigo_invalido');
+  verErro(await redefinir(codigo, 'senha-nova-456', b.conta.email), 400, 'codigo_invalido');
+  assert.equal((await redefinir(codigo, 'senha-nova-456')).status, 204);
+  verErro(await redefinir(codigo, 'outra-senha-789'), 400, 'codigo_invalido');
+  verErro(await c.pedir('GET', '/auth/eu'), 401, 'nao_autenticado');
+  verErro(await api.chamar('POST', '/auth/login', { corpo: { email, senha: SENHA } }), 401, 'credenciais_invalidas');
+  assert.equal((await api.chamar('POST', '/auth/login', { corpo: { email, senha: 'senha-nova-456' } })).status, 200);
+});
+
+test('recuperar senha: cinco erros anulam o código, há limite de pedidos e falha no envio não vaza dados', async () => {
+  const c = await criarEmpresa();
+  const { email } = c.conta;
+  enviados.length = 0;
+  await api.chamar('POST', '/auth/recuperar', { corpo: { email } });
+  const [{ codigo }] = enviados;
+  const errado = codigo === '000000' ? '000001' : '000000';
+  for (const tentativa of [errado, errado, errado, errado, errado, codigo]) {
+    verErro(await api.chamar('POST', '/auth/redefinir', { corpo: { email, codigo: tentativa, senha: 'senha-nova-456' } }), 400, 'codigo_invalido');
+  }
+
+  const log = mock.method(console, 'error', () => {});
+  const limitada = await subir({ limites: { ...SEM_LIMITE, codigoPorConta: 1 },
+    enviarCodigo: async ({ para, codigo: c6 }) => { throw Object.assign(new Error(`${para} ${c6}`), { code: 'EAUTH' }); } });
+  try {
+    assert.equal((await limitada.chamar('POST', '/auth/recuperar', { corpo: { email } })).status, 204);
+    verErro(await limitada.chamar('POST', '/auth/recuperar', { corpo: { email } }), 429, 'muitas_tentativas');
+    assert.deepEqual(log.mock.calls.map((x) => x.arguments), [['Falha ao enviar e-mail de recuperação:', 'EAUTH']]);
+  } finally {
+    log.mock.restore();
     await limitada.fechar();
   }
 });

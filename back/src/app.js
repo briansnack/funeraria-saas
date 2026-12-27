@@ -1,15 +1,17 @@
 import express from 'express';
 import helmet from 'helmet';
 import { criarCifra } from './cifra.js';
+import { criarCarteiro } from './email.js';
 import { ErroApi, naoEncontrado, tratarErro } from './erros.js';
 import { rotasAtendimentos } from './rotas/atendimentos.js';
 import { rotasAuth } from './rotas/auth.js';
+import { rotasEquipe } from './rotas/equipe.js';
 import { rotasSalas } from './rotas/salas.js';
 import { exigirLogin } from './sessao.js';
 
-const LIMITES = { loginPorIp: 20, loginPorConta: 10, cadastroPorIp: 5 };
+const LIMITES = { loginPorIp: 20, loginPorConta: 10, cadastroPorIp: 5, codigoPorIp: 20, codigoPorConta: 5 };
 
-export function criarApp({ config, pool, limites = LIMITES }) {
+export function criarApp({ config, pool, limites = LIMITES, enviarCodigo = criarCarteiro(config) }) {
   const app = express();
   // Só confia em X-Forwarded-For com configuração explícita; senão o IP seria escolhido pelo cliente.
   app.set('trust proxy', config.proxiesConfiaveis);
@@ -28,10 +30,11 @@ export function criarApp({ config, pool, limites = LIMITES }) {
   });
   api.use(express.json({ limit: '50kb' }));
 
-  api.use('/auth', rotasAuth({ config, pool, limites }));
+  api.use('/auth', rotasAuth({ config, pool, limites, enviarCodigo }));
   // Daqui para baixo tudo exige login, inclusive rotas que ainda forem criadas.
   api.use(exigirLogin(pool));
   api.use(rotasSalas({ pool }));
+  api.use(rotasEquipe({ pool }));
   api.use('/atendimentos', rotasAtendimentos({ pool, cifra: criarCifra(config.chaveCifra) }));
 
   app.use('/api', api);
