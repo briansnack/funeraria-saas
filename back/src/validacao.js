@@ -1,0 +1,82 @@
+import { z } from 'zod';
+import { ErroApi } from './erros.js';
+
+// Mensagens próprias, porque o front mostra "campos" ao usuário.
+z.config({
+  customError: (problema) => {
+    if (problema.code === 'invalid_type' && problema.input === undefined) return 'Campo obrigatório.';
+    if (problema.code === 'too_small') return problema.minimum > 1 ? `Mínimo de ${problema.minimum} caracteres.` : 'Campo obrigatório.';
+    if (problema.code === 'too_big') return `Máximo de ${problema.maximum} caracteres.`;
+    return 'Valor inválido.';
+  },
+});
+
+// O PostgreSQL não aceita o caractere nulo em texto; barrado aqui, não vira erro 500.
+const texto = (maximo) => z.string().trim().min(1).max(maximo).refine((valor) => !valor.includes('\0'));
+const opcional = (esquema) => esquema.nullable().default(null);
+
+function cpfValido(cpf) {
+  // Números repetidos (111.111.111-11) passam na conta, mas não existem.
+  if (!/^\d{11}$/.test(cpf) || /^(\d)\1+$/.test(cpf)) return false;
+  return [9, 10].every((posicao) => {
+    let soma = 0;
+    for (let i = 0; i < posicao; i++) soma += cpf[i] * (posicao + 1 - i);
+    return ((soma * 10) % 11) % 10 === Number(cpf[posicao]);
+  });
+}
+const cpf = z.string().refine(cpfValido, 'CPF inválido.');
+
+// A faixa de anos evita datas que o banco recusa (ano 0) e erros grosseiros de digitação.
+const naFaixa = (data) => data >= '1900' && data < '2200';
+const dia = z.iso.date('Data inválida.').refine(naFaixa, 'Data inválida.');
+const instante = z.iso.datetime({ offset: true, error: 'Data e hora inválidas.' })
+  .transform((valor) => new Date(valor).toISOString())
+  .refine(naFaixa, 'Data e hora inválidas.');
+
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email('E-mail inválido.'));
+const status = z.enum(['aberto', 'em_andamento', 'concluido', 'cancelado']);
+
+const dadosAtendimento = z.strictObject({
+  falecidoNome: texto(200),
+  falecidoCpf: opcional(cpf),
+  dataObito: dia,
+  responsavelNome: texto(200),
+  responsavelCpf: cpf,
+  responsavelTelefone: z.string().regex(/^\d{10,11}$/, 'Telefone inválido.'),
+  localSepultamento: opcional(texto(200)),
+  sepultamentoEm: opcional(instante),
+  observacoes: opcional(texto(5000)),
+});
+
+export const esquemas = {
+  cadastro: z.strictObject({ nomeFuneraria: texto(200), nome: texto(200), email, senha: z.string().min(12).max(128) }),
+  // Sem o mínimo de 12: a regra do cadastro não deve virar pista no login.
+  login: z.strictObject({ email, senha: z.string().min(1).max(128) }),
+  sala: z.strictObject({ nome: texto(100) }),
+  dadosAtendimento,
+  alteracaoAtendimento: dadosAtendimento.extend({ status }),
+  filtroAtendimentos: z.strictObject({ status: status.optional() }),
+  documento: z.strictObject({ entregue: z.boolean() }),
+  velorio: z.strictObject({ salaId: z.uuid(), inicio: instante, fim: instante }),
+  id: z.strictObject({ id: z.uuid() }),
+  idDocumento: z.strictObject({ id: z.uuid(), documentoId: z.uuid() }),
+  periodo: z.strictObject({ inicio: instante, fim: instante }).refine(({ inicio, fim }) => {
+    const dias = (new Date(fim) - new Date(inicio)) / 86_400_000;
+    return dias > 0 && dias <= 62;
+  }, { path: ['fim'], error: 'O período precisa ter até 62 dias, com fim depois do início.' }),
+};
+
+const vazio = z.strictObject({});
+
+// Confere sempre as três entradas: a parte que a rota não declara precisa vir vazia.
+export function validar(req, { params = vazio, query = vazio, body = vazio }) {
+  const resultado = z.object({ params, query, body })
+    .safeParse({ params: req.params, query: req.query, body: req.body ?? {} });
+  if (resultado.success) return resultado.data;
+
+  const campos = Object.fromEntries(resultado.error.issues.flatMap((problema) =>
+    problema.code === 'unrecognized_keys'
+      ? problema.keys.map((chave) => [chave, 'Campo desconhecido.'])
+      : [[problema.path.slice(1).join('.') || 'corpo', problema.message]]));
+  throw new ErroApi(400, 'validacao', 'Confira os campos.', campos);
+}
