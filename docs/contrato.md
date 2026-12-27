@@ -1,0 +1,71 @@
+# Contrato do sistema
+
+Fonte única para banco, back e front. Primeira versão: login, atendimentos, checklist de documentos, salas e agenda de velórios.
+
+## Banco
+
+Papéis: `funeraria_dono` (dono das tabelas, roda migrações) e `funeraria_app` (usado pela API, sujeito a RLS). Banco: `funeraria`.
+Ids são `uuid` com `gen_random_uuid()`; datas com hora são `timestamptz`.
+
+| Tabela | Colunas principais |
+|---|---|
+| funerarias | id, nome, criado_em |
+| usuarios | id, funeraria_id, nome, email (minúsculo, único no sistema), senha_hash, criado_em |
+| sessoes | token_hash bytea PK (SHA-256), usuario_id, funeraria_id, expira_em, criado_em |
+| salas | id, funeraria_id, nome (único por funerária) |
+| atendimentos | id, funeraria_id, falecido_nome, falecido_cpf_cifrado, data_obito date, responsavel_nome, responsavel_cpf_cifrado, responsavel_telefone_cifrado, local_sepultamento, sepultamento_em, observacoes, status, criado_em, atualizado_em |
+| documentos | id, funeraria_id, atendimento_id, nome, entregue |
+| velorios | id, funeraria_id, atendimento_id (único), sala_id, inicio, fim |
+| auditoria | id, funeraria_id, usuario_id, acao, entidade, entidade_id, criado_em (só inserção; sem dado pessoal) |
+
+Colunas `*_cifrado` são `text`, já cifradas pela API. Só `falecido_cpf_cifrado`, `local_sepultamento`, `sepultamento_em` e `observacoes` aceitam nulo em atendimentos.
+Status: `aberto`, `em_andamento`, `concluido`, `cancelado`.
+Velórios na mesma sala não se sobrepõem: exclusão com `tstzrange(inicio, fim, '[)')`, nome `velorios_sem_conflito`.
+Ao criar atendimento, um gatilho insere os documentos: Declaração de óbito, Certidão de óbito, Documento do falecido, Documento do responsável, Autorização de sepultamento.
+
+RLS usa `current_setting('app.funeraria_id', true)`; vazio ou ausente não enxerga nada. A API define com `set_config('app.funeraria_id', $1, true)` dentro da transação.
+
+Funções `SECURITY DEFINER`, para o que acontece antes de conhecer a empresa. `funeraria_app` não acessa `sessoes` diretamente nem lê `senha_hash`:
+- `criar_conta(p_funeraria text, p_nome text, p_email text, p_senha_hash text)` → `usuario_id, funeraria_id`
+- `buscar_login(p_email text)` → `usuario_id, funeraria_id, senha_hash`
+- `criar_sessao(p_usuario_id uuid, p_token_hash bytea, p_expira_em timestamptz)` → void; também remove sessões vencidas
+- `buscar_sessao(p_token_hash bytea)` → `usuario_id, funeraria_id, nome, email, funeraria_nome` (só se não venceu)
+- `encerrar_sessao(p_token_hash bytea)` → void
+
+## API
+
+Base `/api`, JSON em camelCase, instantes em ISO 8601 com fuso e `dataObito` em `AAAA-MM-DD`. Sessão no cookie `sessao`, 8 horas.
+Erro: `{ "erro": { "codigo": "...", "mensagem": "...", "campos": { "email": "..." } } }` (`campos` só na validação).
+Códigos: 400 `validacao`, 401 `nao_autenticado` ou `credenciais_invalidas`, 403 `origem_invalida`, 404 `nao_encontrado`, 409 `email_em_uso`, `sala_em_uso` (nome repetido) ou `conflito_horario`, 429 `muitas_tentativas`, 500 `erro_interno`.
+
+| Rota | Entrada | Saída |
+|---|---|---|
+| POST /auth/cadastro | nomeFuneraria, nome, email, senha (12 a 128) | 201 Usuario e cookie |
+| POST /auth/login | email, senha | 200 Usuario e cookie |
+| POST /auth/logout | | 204 |
+| GET /auth/eu | | Usuario |
+| GET /salas | | Sala[] |
+| POST /salas | nome | 201 Sala |
+| GET /atendimentos | ?status | Resumo[], mais recentes primeiro, até 200 |
+| POST /atendimentos | DadosAtendimento | 201 Atendimento |
+| GET /atendimentos/:id | | Atendimento |
+| PUT /atendimentos/:id | DadosAtendimento e status | Atendimento |
+| PATCH /atendimentos/:id/documentos/:documentoId | entregue | Documento |
+| PUT /atendimentos/:id/velorio | salaId, inicio, fim | Velorio (cria ou substitui) |
+| DELETE /atendimentos/:id/velorio | | 204 |
+| GET /agenda | ?inicio&fim (máximo 62 dias) | ItemAgenda[] que cruzam o período, por início |
+
+- Usuario: `{ id, nome, email, funeraria: { id, nome } }`
+- Sala: `{ id, nome }`
+- DadosAtendimento: falecidoNome, falecidoCpf?, dataObito, responsavelNome, responsavelCpf, responsavelTelefone, localSepultamento?, sepultamentoEm?, observacoes?. Opcional vazio vai como `null`. CPF com 11 dígitos válidos e telefone com 10 ou 11 dígitos, sem pontuação.
+- Resumo: `{ id, falecidoNome, responsavelNome, dataObito, status, criadoEm, documentosEntregues, documentosTotal }`
+- Atendimento: id, DadosAtendimento, status, criadoEm, atualizadoEm, `documentos: Documento[]`, `velorio: Velorio | null`
+- Documento: `{ id, nome, entregue }`
+- Velorio: `{ id, salaId, salaNome, inicio, fim }`
+- ItemAgenda: `{ id, atendimentoId, falecidoNome, salaId, salaNome, inicio, fim }`
+
+Cancelar um atendimento remove seu velório da agenda. Atendimento cancelado não aceita velório (400 `validacao`).
+
+## Desenvolvimento
+
+API na porta 3333. Front na porta 5173, com proxy de `/api` para a API.
