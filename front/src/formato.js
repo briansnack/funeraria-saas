@@ -5,6 +5,36 @@ export const STATUS = {
   cancelado: 'Cancelado',
 }
 
+// Frases do histórico, na ordem: o que foi feito e, em seguida, o nome do alvo.
+const ACOES = {
+  'usuario:cadastro': 'criou a conta da funerária',
+  'usuario:login': 'entrou no sistema',
+  'usuario:logout': 'saiu do sistema',
+  'usuario:redefinir_senha': 'redefiniu a própria senha',
+  'usuario:criar': 'adicionou à equipe',
+  'usuario:desativar': 'desativou o acesso de',
+  'usuario:reativar': 'reativou o acesso de',
+  'sala:criar': 'cadastrou a sala',
+  'atendimento:criar': 'registrou o atendimento de',
+  'atendimento:visualizar': 'consultou a ficha de',
+  'atendimento:alterar': 'alterou os dados de',
+  'documento:entregar': 'marcou como entregue',
+  'documento:desmarcar': 'desmarcou a entrega de',
+  'velorio:agendar': 'marcou o velório de',
+  'velorio:remover': 'removeu o velório de',
+}
+const SOBRE_SI = ['cadastro', 'login', 'logout', 'redefinir_senha']
+
+export function descreverAcao({ entidade, acao, alvoNome, documentoNome }) {
+  const situacao = STATUS[acao.replace('situacao_', '')]
+  return {
+    // Ação sem frase ainda aparece, com o nome técnico: histórico não pode esconder nada.
+    texto: situacao ? `mudou para “${situacao}” o atendimento de` : ACOES[`${entidade}:${acao}`] ?? `${acao} (${entidade})`,
+    documento: documentoNome,
+    alvo: SOBRE_SI.includes(acao) ? null : alvoNome,
+  }
+}
+
 export const digitos = (texto) => (texto ?? '').replace(/\D/g, '')
 
 export const mascaraCpf = (texto) =>

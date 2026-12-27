@@ -34,3 +34,10 @@ test('velório que atravessa a noite aparece nos dois dias', () => {
   assert.equal(f.trechoNoDia(ateMeiaNoite, new Date(2026, 11, 29)), null)
   assert.equal(f.trechoNoDia(ateMeiaNoite, new Date(2026, 11, 28)), '20:00 até 00:00')
 })
+
+test('histórico: frase da ação, da situação e de ação desconhecida', () => {
+  const frase = (acao, entidade) => f.descreverAcao({ acao, entidade, alvoNome: 'X' })
+  assert.deepEqual(frase('login', 'usuario'), { texto: 'entrou no sistema', documento: undefined, alvo: null })
+  assert.equal(frase('situacao_concluido', 'atendimento').texto, 'mudou para “Concluído” o atendimento de')
+  assert.equal(frase('nova', 'sala').texto, 'nova (sala)')
+})

@@ -8,6 +8,8 @@ import Atendimentos from './telas/Atendimentos.jsx'
 import Formulario from './telas/Formulario.jsx'
 import Detalhe from './telas/Detalhe.jsx'
 import Agenda from './telas/Agenda.jsx'
+import Equipe from './telas/Equipe.jsx'
+import Historico from './telas/Historico.jsx'
 
 export default function App() {
   // usuario: undefined enquanto não se sabe, null sem sessão.
@@ -46,6 +48,13 @@ export default function App() {
           <Route path="/atendimentos/:id" element={<Detalhe />} />
           <Route path="/atendimentos/:id/editar" element={<Formulario />} />
           <Route path="/agenda" element={<Agenda />} />
+          {/* Só evita mostrar uma tela sem dados: quem nega o acesso é a API. */}
+          {sessao.usuario?.papel === 'dono' && (
+            <>
+              <Route path="/historico" element={<Historico />} />
+              <Route path="/equipe" element={<Equipe />} />
+            </>
+          )}
           <Route path="*" element={<NaoEncontrada />} />
         </Route>
       </Routes>
@@ -97,6 +106,12 @@ function Protegida() {
           <nav aria-label="Principal">
             <NavLink to="/atendimentos">Atendimentos</NavLink>
             <NavLink to="/agenda">Agenda</NavLink>
+            {usuario.papel === 'dono' && (
+              <>
+                <NavLink to="/historico">Histórico</NavLink>
+                <NavLink to="/equipe">Equipe</NavLink>
+              </>
+            )}
           </nav>
           <div className="conta">
             <span>{usuario.nome}</span>
