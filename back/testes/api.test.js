@@ -217,8 +217,10 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
   const doc = a.atendimento.documentos[0].id;
   const periodo = `inicio=${hora(0)}&fim=${hora(23)}`;
   const casos = [
-    ['POST', '/auth/cadastro', { ...novaConta(), senha: 'curta' }, 'senha'],
-    ['POST', '/auth/cadastro', { ...novaConta(), senha: 'x'.repeat(129) }, 'senha'],
+    // Cada senha descumpre só uma exigência: tamanho, maiúscula, minúscula, número e símbolo.
+    ...['Ab1!x', 'abc12!', 'ABC12!', 'Abcde!', 'Abc123'].map((senha) =>
+      ['POST', '/auth/cadastro', { ...novaConta(), senha }, 'senha']),
+    ['POST', '/auth/cadastro', { ...novaConta(), senha: `Ab1!${'x'.repeat(125)}` }, 'senha'],
     ['POST', '/auth/cadastro', { ...novaConta(), email: 'invalido' }, 'email'],
     ['POST', '/auth/cadastro', { ...novaConta(), funerariaId: ID }, 'funerariaId'],
     ['POST', '/auth/login', { email: a.conta.email }, 'senha'],

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { criarCifra } from '../src/cifra.js';
 import { lerConfig } from '../src/config.js';
 import { conferirSenha, gerarHash } from '../src/senha.js';
+import { esquemas } from '../src/validacao.js';
 
 const base = {
   CHAVE_CIFRA: randomBytes(32).toString('base64'), PGDATABASE: 'x', PGUSER: 'x', PGPASSWORD: 'segredo-do-banco',
@@ -62,4 +63,8 @@ test('senha: sal aleatório, parâmetros no hash e fila com teto', async () => {
   const resultados = await Promise.allSettled(Array.from({ length: 25 }, () => conferirSenha('x', a)));
   assert.equal(resultados.filter((r) => r.reason?.codigo === 'muitas_tentativas').length, 3);
   assert.equal(await conferirSenha('senha-ficticia-123', a), true);
+});
+
+test('senha nova: aceita seis caracteres com as quatro exigências, inclusive letra com acento', () => {
+  for (const senha of ['Abc12!', 'Áé1#xy']) assert.ok(esquemas.cadastro.shape.senha.safeParse(senha).success, senha);
 });

@@ -45,7 +45,7 @@ export async function subir(opcoes) {
   return { chamar, fechar: () => new Promise((pronto) => servidor.close(pronto)) };
 }
 
-export const SENHA = 'senha-ficticia-123';
+export const SENHA = 'Senha-ficticia-123';
 export const novaConta = () => ({
   nomeFuneraria: 'Funerária Teste', nome: 'Pessoa Teste', email: `${randomUUID()}@exemplo.test`, senha: SENHA,
 });

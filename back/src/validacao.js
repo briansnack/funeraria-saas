@@ -34,6 +34,10 @@ const instante = z.iso.datetime({ offset: true, error: 'Data e hora inválidas.'
   .refine(naFaixa, 'Data e hora inválidas.');
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email('E-mail inválido.'));
+// \p{Lu} e \p{Ll} incluem letras com acento. Símbolo é o que não é letra, número nem espaço.
+const senhaNova = z.string().max(128).regex(
+  /^(?=.*\p{Lu})(?=.*\p{Ll})(?=.*\d)(?=.*[^\p{L}\p{N}\s]).{6,}$/su,
+  'Use pelo menos 6 caracteres, com letra maiúscula, letra minúscula, número e símbolo.');
 const status = z.enum(['aberto', 'em_andamento', 'concluido', 'cancelado']);
 
 const dadosAtendimento = z.strictObject({
@@ -49,8 +53,8 @@ const dadosAtendimento = z.strictObject({
 });
 
 export const esquemas = {
-  cadastro: z.strictObject({ nomeFuneraria: texto(200), nome: texto(200), email, senha: z.string().min(12).max(128) }),
-  // Sem o mínimo de 12: a regra do cadastro não deve virar pista no login.
+  cadastro: z.strictObject({ nomeFuneraria: texto(200), nome: texto(200), email, senha: senhaNova }),
+  // Sem a regra de senha nova: a exigência do cadastro não deve virar pista no login.
   login: z.strictObject({ email, senha: z.string().min(1).max(128) }),
   sala: z.strictObject({ nome: texto(100) }),
   dadosAtendimento,

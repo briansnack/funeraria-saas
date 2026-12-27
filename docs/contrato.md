@@ -40,7 +40,7 @@ Códigos: 400 `validacao`, 401 `nao_autenticado` ou `credenciais_invalidas`, 403
 
 | Rota | Entrada | Saída |
 |---|---|---|
-| POST /auth/cadastro | nomeFuneraria, nome, email, senha (12 a 128) | 201 Usuario e cookie |
+| POST /auth/cadastro | nomeFuneraria, nome, email, senha (6 a 128, com maiúscula, minúscula, número e símbolo) | 201 Usuario e cookie |
 | POST /auth/login | email, senha | 200 Usuario e cookie |
 | POST /auth/logout | | 204 |
 | GET /auth/eu | | Usuario |

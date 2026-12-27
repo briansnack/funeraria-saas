@@ -64,7 +64,7 @@ export function CriarConta() {
         { name: 'nomeFuneraria', rotulo: 'Nome da funerária', autoComplete: 'organization' },
         { name: 'nome', rotulo: 'Seu nome', autoComplete: 'name' },
         { name: 'email', rotulo: 'E-mail', type: 'email', autoComplete: 'username' },
-        { name: 'senha', rotulo: 'Senha', type: 'password', autoComplete: 'new-password', minLength: 12, dica: 'De 12 a 128 caracteres. Uma frase fácil de lembrar funciona bem.' },
+        { name: 'senha', rotulo: 'Senha', type: 'password', autoComplete: 'new-password', minLength: 6, dica: 'Pelo menos 6 caracteres, com letra maiúscula, letra minúscula, número e símbolo.' },
       ]}
       rodape={<p>Já tem conta? <Link to="/entrar">Entrar</Link></p>}
     />
