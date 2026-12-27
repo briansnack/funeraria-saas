@@ -1,0 +1,72 @@
+import { Link, useLocation } from 'react-router'
+import { api } from '../api.js'
+import { Alerta, Campo } from '../componentes.jsx'
+import { useEnvio, useSessao } from '../ganchos.js'
+
+// Campos sem estado: a senha fica só no input e some com a tela.
+function Acesso({ titulo, rota, botao, enviandoTexto, campos, rodape }) {
+  const { motivo, setSessao } = useSessao()
+  const { enviando, erro, enviar, form } = useEnvio()
+
+  function aoEnviar(e) {
+    e.preventDefault()
+    const corpo = Object.fromEntries(new FormData(e.currentTarget))
+    enviar(async () => setSessao({ usuario: await api(rota, { metodo: 'POST', corpo }) }))
+  }
+
+  return (
+    <div className="acesso">
+      <title>{titulo}</title>
+      <div className="acesso-faixa">
+        <p>Atendimentos, documentos e agenda de velórios da sua funerária.</p>
+      </div>
+      <main>
+        <h1>{titulo}</h1>
+        {motivo === 'expirou' && !erro && <p className="aviso" role="status">Sua sessão terminou. Entre novamente para continuar.</p>}
+        <form onSubmit={aoEnviar} ref={form}>
+          <Alerta erro={erro} />
+          {campos.map((c) => (
+            <Campo key={c.name} required erro={erro?.campos[c.name]} {...c} />
+          ))}
+          <button className="botao principal" disabled={enviando}>{enviando ? enviandoTexto : botao}</button>
+        </form>
+        {rodape}
+      </main>
+    </div>
+  )
+}
+
+export function Entrar() {
+  const { state } = useLocation()
+  return (
+    <Acesso
+      titulo="Entrar"
+      rota="/auth/login"
+      botao="Entrar"
+      enviandoTexto="Entrando…"
+      campos={[
+        { name: 'email', rotulo: 'E-mail', type: 'email', autoComplete: 'username' },
+        { name: 'senha', rotulo: 'Senha', type: 'password', autoComplete: 'current-password' },
+      ]}
+      rodape={<p>Ainda não tem conta? <Link to="/criar-conta" state={state}>Criar conta</Link></p>}
+    />
+  )
+}
+
+export function CriarConta() {
+  return (
+    <Acesso
+      titulo="Criar conta"
+      rota="/auth/cadastro"
+      botao="Criar conta"
+      enviandoTexto="Criando…"
+      campos={[
+        { name: 'nomeFuneraria', rotulo: 'Nome da funerária', autoComplete: 'organization' },
+        { name: 'nome', rotulo: 'Seu nome', autoComplete: 'name' },
+        { name: 'email', rotulo: 'E-mail', type: 'email', autoComplete: 'username' },
+        { name: 'senha', rotulo: 'Senha', type: 'password', autoComplete: 'new-password', minLength: 12, dica: 'De 12 a 128 caracteres. Uma frase fácil de lembrar funciona bem.' },
+      ]}
+      rodape={<p>Já tem conta? <Link to="/entrar">Entrar</Link></p>}
+    />
+  )
+}
