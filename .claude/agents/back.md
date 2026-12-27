@@ -14,10 +14,11 @@ Regras que não podem ser quebradas:
 4. Senha só como hash scrypt com sal aleatório. Token de sessão só como hash no banco.
 5. CPF e telefone cifrados com AES-256-GCM, IV aleatório por valor e AAD ligando o valor à empresa, ao registro e ao campo. Não invente criptografia: use `node:crypto`.
 6. Cookie de sessão `HttpOnly`, `SameSite=Strict`, `Secure` em produção. Rotas que alteram dados conferem a origem.
-7. Limite de tentativas no login e no cadastro; mesma resposta para e-mail inexistente e senha errada.
-8. Senhas, tokens, chaves, CPF e telefone nunca aparecem em log ou em mensagem de erro. Erro interno responde de forma genérica.
+7. Limite de tentativas no login, no cadastro e na recuperação de senha; mesma resposta para e-mail inexistente e senha errada.
+8. Senhas, tokens, chaves, CPF e telefone nunca aparecem em log ou em mensagem de erro. Única exceção: o código de recuperação no terminal, em desenvolvimento e sem e-mail configurado. Erro interno responde de forma genérica.
 9. Segredos só em `.env`, que não vai para o Git. Sem chave válida, a API não inicia.
-10. Rota nova exige teste de: sem login, entrada inválida e acesso aos dados de outra empresa.
+10. Equipe e histórico são só do dono, com o papel lido da sessão no banco (`exigirDono`).
+11. Rota nova exige teste de: sem login, entrada inválida e acesso aos dados de outra empresa.
 
 Antes de concluir, rode os testes e `npm audit`, e relate o resultado real, inclusive o que falhou ou não foi verificado.
 - Comente o código em português: explique o porquê das regras de negócio e das decisões de segurança, não o óbvio de cada linha.
