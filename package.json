@@ -1,0 +1,13 @@
+{
+  "name": "funeraria-saas",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "workspaces": ["back", "front"],
+  "scripts": {
+    "dev:back": "npm run dev -w back",
+    "dev:front": "npm run dev -w front",
+    "test": "npm test -w back",
+    "build": "npm run build -w front"
+  }
+}
