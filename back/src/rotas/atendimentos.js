@@ -1,0 +1,157 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import { auditar, emTransacao } from '../banco.js';
+import { naoEncontrado } from '../erros.js';
+import { esquemas, validar } from '../validacao.js';
+
+const CIFRADOS = ['falecidoCpf', 'responsavelCpf', 'responsavelTelefone'];
+
+// As consultas não filtram por empresa porque o RLS já faz isso com o valor definido na transação.
+export function rotasAtendimentos({ pool, cifra }) {
+  const rotas = Router();
+
+  // Aplica cifrar ou decifrar aos campos sensíveis; o contexto prende cada valor ao seu lugar.
+  const converter = (operacao, dados, funerariaId, id) => ({
+    ...dados,
+    ...Object.fromEntries(CIFRADOS.map((campo) =>
+      [campo, dados[campo] === null ? null : operacao(dados[campo], { funerariaId, id, campo })])),
+  });
+
+  // Valores na ordem das colunas usada no INSERT e no UPDATE.
+  const paraColunas = (dados, funerariaId, id) => {
+    const d = converter(cifra.cifrar, dados, funerariaId, id);
+    return [d.falecidoNome, d.falecidoCpf, d.dataObito, d.responsavelNome, d.responsavelCpf,
+      d.responsavelTelefone, d.localSepultamento, d.sepultamentoEm, d.observacoes];
+  };
+
+  async function buscarVelorio(cliente, atendimentoId) {
+    const { rows } = await cliente.query(`
+      select v.id, v.sala_id as "salaId", s.nome as "salaNome", v.inicio, v.fim
+      from velorios v join salas s on s.id = v.sala_id
+      where v.atendimento_id = $1`, [atendimentoId]);
+    return rows[0] ?? null;
+  }
+
+  async function buscarAtendimento(cliente, funerariaId, id) {
+    const { rows: [atendimento] } = await cliente.query(`
+      select id, falecido_nome as "falecidoNome", falecido_cpf_cifrado as "falecidoCpf", data_obito as "dataObito",
+             responsavel_nome as "responsavelNome", responsavel_cpf_cifrado as "responsavelCpf",
+             responsavel_telefone_cifrado as "responsavelTelefone", local_sepultamento as "localSepultamento",
+             sepultamento_em as "sepultamentoEm", observacoes, status,
+             criado_em as "criadoEm", atualizado_em as "atualizadoEm"
+      from atendimentos where id = $1`, [id]);
+    if (!atendimento) throw naoEncontrado();
+    const { rows: documentos } = await cliente.query(
+      'select id, nome, entregue from documentos where atendimento_id = $1 order by nome', [id]);
+    return {
+      ...converter(cifra.decifrar, atendimento, funerariaId, id),
+      documentos,
+      velorio: await buscarVelorio(cliente, id),
+    };
+  }
+
+  rotas.get('/', async (req, res) => {
+    const { query } = validar(req, { query: esquemas.filtroAtendimentos });
+    const { rows } = await emTransacao(pool, res.locals.sessao.funeraria_id, (cliente) => cliente.query(`
+      select a.id, a.falecido_nome as "falecidoNome", a.responsavel_nome as "responsavelNome",
+             a.data_obito as "dataObito", a.status, a.criado_em as "criadoEm",
+             d.entregues as "documentosEntregues", d.total as "documentosTotal"
+      from atendimentos a
+      cross join lateral (
+        select (count(*) filter (where entregue))::int as entregues, count(*)::int as total
+        from documentos where atendimento_id = a.id
+      ) d
+      where $1::text is null or a.status = $1
+      order by a.criado_em desc
+      limit 200`, [query.status]));
+    res.json(rows);
+  });
+
+  rotas.post('/', async (req, res) => {
+    const { body } = validar(req, { body: esquemas.dadosAtendimento });
+    const { sessao } = res.locals;
+    // Gerado aqui, e não pelo banco, porque o id participa da cifra antes do INSERT.
+    const id = randomUUID();
+    const atendimento = await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
+      await cliente.query(`
+        insert into atendimentos (id, funeraria_id, falecido_nome, falecido_cpf_cifrado, data_obito, responsavel_nome,
+          responsavel_cpf_cifrado, responsavel_telefone_cifrado, local_sepultamento, sepultamento_em, observacoes)
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, sessao.funeraria_id, ...paraColunas(body, sessao.funeraria_id, id)]);
+      await auditar(cliente, sessao, 'criar', 'atendimento', id);
+      return buscarAtendimento(cliente, sessao.funeraria_id, id);
+    });
+    res.status(201).json(atendimento);
+  });
+
+  rotas.get('/:id', async (req, res) => {
+    const { id } = validar(req, { params: esquemas.id }).params;
+    const { sessao } = res.locals;
+    res.json(await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
+      const atendimento = await buscarAtendimento(cliente, sessao.funeraria_id, id);
+      // Leitura também é registrada, porque esta tela mostra CPF e telefone.
+      await auditar(cliente, sessao, 'visualizar', 'atendimento', id);
+      return atendimento;
+    }));
+  });
+
+  rotas.put('/:id', async (req, res) => {
+    const { params: { id }, body } = validar(req, { params: esquemas.id, body: esquemas.alteracaoAtendimento });
+    const { sessao } = res.locals;
+    res.json(await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
+      // Ao cancelar, um gatilho do banco remove o velório e libera a sala.
+      const { rowCount } = await cliente.query(`
+        update atendimentos set falecido_nome = $3, falecido_cpf_cifrado = $4, data_obito = $5, responsavel_nome = $6,
+          responsavel_cpf_cifrado = $7, responsavel_telefone_cifrado = $8, local_sepultamento = $9,
+          sepultamento_em = $10, observacoes = $11, status = $2
+        where id = $1`, [id, body.status, ...paraColunas(body, sessao.funeraria_id, id)]);
+      if (!rowCount) throw naoEncontrado();
+      await auditar(cliente, sessao, 'alterar', 'atendimento', id);
+      return buscarAtendimento(cliente, sessao.funeraria_id, id);
+    }));
+  });
+
+  rotas.patch('/:id/documentos/:documentoId', async (req, res) => {
+    const { params, body } = validar(req, { params: esquemas.idDocumento, body: esquemas.documento });
+    const { sessao } = res.locals;
+    res.json(await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
+      const { rows: [documento] } = await cliente.query(
+        'update documentos set entregue = $1 where id = $2 and atendimento_id = $3 returning id, nome, entregue',
+        [body.entregue, params.documentoId, params.id]);
+      if (!documento) throw naoEncontrado();
+      await auditar(cliente, sessao, body.entregue ? 'entregar' : 'desmarcar', 'documento', documento.id);
+      return documento;
+    }));
+  });
+
+  rotas.put('/:id/velorio', async (req, res) => {
+    const { params: { id }, body } = validar(req, { params: esquemas.id, body: esquemas.velorio });
+    const { sessao } = res.locals;
+    res.json(await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
+      // Quem impede o conflito é a restrição do banco. A trava só põe em fila as reservas da mesma sala,
+      // pois duas simultâneas podem esperar uma pela outra e terminar em deadlock (erro 500).
+      await cliente.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [body.salaId]);
+      await cliente.query(`
+        insert into velorios (funeraria_id, atendimento_id, sala_id, inicio, fim) values ($1, $2, $3, $4, $5)
+        on conflict (atendimento_id, funeraria_id)
+        do update set sala_id = excluded.sala_id, inicio = excluded.inicio, fim = excluded.fim`,
+      [sessao.funeraria_id, id, body.salaId, body.inicio, body.fim]);
+      const velorio = await buscarVelorio(cliente, id);
+      await auditar(cliente, sessao, 'agendar', 'velorio', velorio.id);
+      return velorio;
+    }));
+  });
+
+  rotas.delete('/:id/velorio', async (req, res) => {
+    const { id } = validar(req, { params: esquemas.id }).params;
+    const { sessao } = res.locals;
+    await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
+      const { rows: [velorio] } = await cliente.query('delete from velorios where atendimento_id = $1 returning id', [id]);
+      if (!velorio) throw naoEncontrado();
+      await auditar(cliente, sessao, 'remover', 'velorio', velorio.id);
+    });
+    res.status(204).end();
+  });
+
+  return rotas;
+}
