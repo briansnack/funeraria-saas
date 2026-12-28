@@ -60,7 +60,7 @@ export function rotasArquivos({ pool, cifra }) {
     if (!tipo) throw new ErroApi(400, 'validacao', 'Envie um PDF ou uma imagem JPG, PNG ou WebP.', { arquivo: 'Tipo não aceito.' });
 
     res.json(await emTransacao(pool, sessao, async (cliente) => {
-      // Marcar como entregue também trava a linha: dois envios juntos viram um envio e uma troca.
+      // Só o envio marca como entregue. O update também trava a linha: dois envios juntos viram um envio e uma troca.
       const { rowCount } = await cliente.query(
         'update documentos set entregue = true where id = $1 and atendimento_id = $2', [documentoId, id]);
       if (!rowCount) throw naoEncontrado();

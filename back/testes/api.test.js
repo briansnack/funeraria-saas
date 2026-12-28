@@ -100,7 +100,7 @@ test('login revoga a sessão anterior e logout invalida o token', async () => {
 const ID = randomUUID();
 const PROTEGIDAS = [
   ['GET', '/auth/eu'], ['GET', '/salas'], ['POST', '/salas'], ['GET', '/atendimentos'], ['POST', '/atendimentos'],
-  ['GET', `/atendimentos/${ID}`], ['PUT', `/atendimentos/${ID}`], ['PATCH', `/atendimentos/${ID}/documentos/${ID}`],
+  ['GET', `/atendimentos/${ID}`], ['PUT', `/atendimentos/${ID}`],
   ['PUT', `/atendimentos/${ID}/velorio`], ['GET', '/agenda'],
   ['GET', '/usuarios'], ['POST', '/usuarios'], ['PATCH', `/usuarios/${ID}`], ['GET', '/historico'],
   ['GET', '/disponibilidade'], ['GET', '/servicos'], ['POST', '/servicos'], ['PATCH', `/servicos/${ID}`], ['GET', '/valores'],
@@ -125,7 +125,7 @@ test('origem errada ou ausente: toda rota que altera dados responde 403', async 
   }
 });
 
-test('atendimento: criar, ler, alterar, listar e marcar documento', async () => {
+test('atendimento: criar, ler, alterar, listar e enviar documento', async () => {
   const criado = await a.pedir('POST', '/atendimentos', dados());
   assert.equal(criado.status, 201, criado.texto);
   const { id, documentos, criadoEm, atualizadoEm, velorio, ...resto } = criado.corpo;
@@ -137,8 +137,9 @@ test('atendimento: criar, ler, alterar, listar e marcar documento', async () => 
   assert.ok(Date.parse(criadoEm) && Date.parse(atualizadoEm));
   assert.deepEqual((await a.pedir('GET', `/atendimentos/${id}`)).corpo, criado.corpo);
 
-  const documento = await a.pedir('PATCH', `/atendimentos/${id}/documentos/${documentos[0].id}`, { entregue: true });
-  assert.deepEqual(documento.corpo, { ...documentos[0], entregue: true });
+  assert.equal((await enviar(a, criado.corpo)).status, 200);
+  // Não existe como marcar entrega sem enviar o arquivo.
+  verErro(await a.pedir('PATCH', `/atendimentos/${id}/documentos/${documentos[1].id}`, { entregue: true }), 404, 'nao_encontrado');
 
   // Opcionais ausentes valem como null; serviço e pagamento ausentes ficam como estavam.
   const { falecidoCpf, localSepultamento, sepultamentoEm, observacoes, formaPagamento, servicoId, ...minimo } = dados({ falecidoNome: ' Outro Nome ' });
@@ -208,8 +209,8 @@ test('empresa A não lê nem altera nada da empresa B', async () => {
   const tentativas = [
     ['GET', alheio],
     ['PUT', alheio, dados({ status: 'cancelado' })],
-    ['PATCH', `${alheio}/documentos/${documentoB}`, { entregue: true }],
-    ['PATCH', `/atendimentos/${a.atendimento.id}/documentos/${documentoB}`, { entregue: true }],
+    ['GET', `${alheio}/documentos/${documentoB}/arquivo`],
+    ['GET', `/atendimentos/${a.atendimento.id}/documentos/${documentoB}/arquivo`],
     ['PUT', `${alheio}/velorio`, horario(a.sala.id, 18, 19)],
     ['PUT', `/atendimentos/${a.atendimento.id}/velorio`, horario(b.sala.id, 18, 19)],
     // Mesmo horário já ocupado em B: não pode responder "conflito", que revelaria a reserva.
@@ -288,9 +289,7 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
     ['GET', `/atendimentos/${id}?extra=1`, undefined, 'extra'],
     ['PUT', `/atendimentos/${id}`, dados(), 'status'],
     ['PUT', `/atendimentos/${id}`, dados({ status: 'aberto', criadoEm: hora(1) }), 'criadoEm'],
-    ['PATCH', `/atendimentos/${id}/documentos/${doc}`, { entregue: 'sim' }, 'entregue'],
-    ['PATCH', `/atendimentos/${id}/documentos/${doc}`, { entregue: true, nome: 'x' }, 'nome'],
-    ['PATCH', `/atendimentos/${id}/documentos/1`, { entregue: true }, 'documentoId'],
+    ['GET', `/atendimentos/${id}/documentos/1/arquivo`, undefined, 'documentoId'],
     ['PUT', `/atendimentos/${id}/velorio`, { ...horario(a.sala.id, 1, 2), salaId: 'x' }, 'salaId'],
     ['PUT', `/atendimentos/${id}/velorio`, { ...horario(a.sala.id, 1, 2), extra: 1 }, 'extra'],
     ['PUT', `/atendimentos/${id}/velorio`, { ...horario(a.sala.id, 1, 2), fim: '2026-02-30T10:00:00Z' }, 'fim'],
@@ -395,11 +394,11 @@ test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa 
   const f = await criarFuncionario(c);
   const doF = (await f.pedir('POST', '/atendimentos', dados())).corpo;
   const rota = `/atendimentos/${doF.id}`;
-  await f.pedir('PATCH', `${rota}/documentos/${doF.documentos[0].id}`, { entregue: true });
+  await enviar(f, doF);
   await f.pedir('PUT', rota, dados({ status: 'aberto' }));
   await f.pedir('PUT', rota, dados({ status: 'cancelado' }));
   const doFuncionario = (await c.pedir('GET', `/historico?usuarioId=${f.id}`)).corpo;
-  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'entregar', 'agendar', 'criar']);
+  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'enviar', 'agendar', 'criar']);
   assert.equal(doFuncionario.proximo, null);
   assert.equal(doFuncionario.itens[2].documentoNome, doF.documentos[0].nome);
   assert.equal(doFuncionario.itens[2].atendimentoId, doF.id);
@@ -413,8 +412,7 @@ test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa 
   await c.pedir('GET', rota);
   assert.deepEqual((await c.pedir('GET', '/historico')).corpo.itens, tudo);
 
-  const doc = `/atendimentos/${c.atendimento.id}/documentos/${c.atendimento.documentos[0].id}`;
-  for (let i = 0; i < 55; i++) await c.pedir('PATCH', doc, { entregue: i % 2 === 0 });
+  for (let i = 0; i < 55; i++) await enviar(c, c.atendimento);
   const primeira = (await c.pedir('GET', '/historico')).corpo;
   const segunda = (await c.pedir('GET', `/historico?antes=${primeira.proximo}`)).corpo;
   assert.equal(primeira.itens.length, 50);
@@ -439,7 +437,7 @@ test('funcionários: um não vê nem altera nada do outro; o dono vê tudo', asy
   assert.equal((await enviar(f, doF)).status, 200);
   const rota = `/atendimentos/${doF.id}`;
   for (const [metodo, caminho, corpo] of [
-    ['GET', rota], ['PUT', rota, dados({ status: 'cancelado' })], ['PATCH', `${rota}/documentos/${doF.documentos[0].id}`, { entregue: true }],
+    ['GET', rota], ['PUT', rota, dados({ status: 'cancelado' })],
     ['PUT', `${rota}/velorio`, horario(c.sala.id, 18, 19)],
     ['GET', rotaArquivo(doF)],
   ]) verErro(await g.pedir(metodo, caminho, corpo), 404, 'nao_encontrado');
@@ -525,9 +523,6 @@ test('documento: arquivo volta idêntico, troca o anterior, fica cifrado no banc
   const envios = await Promise.all(Array.from({ length: 6 }, () => enviar(a, atendimento)));
   assert.ok(envios.every((r) => r.status === 200));
   assert.equal((await noBanco()).length, 1);
-  // Desmarcar não apaga o arquivo.
-  const desmarcado = await a.pedir('PATCH', rota.replace('/arquivo', ''), { entregue: false });
-  assert.deepEqual([desmarcado.corpo.entregue, desmarcado.corpo.arquivo.nome], [false, 'Certidão nº 1.pdf']);
 });
 
 test('valores: soma e filtra; preço novo não muda o que já foi registrado', async () => {

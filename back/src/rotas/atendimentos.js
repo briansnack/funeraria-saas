@@ -137,19 +137,6 @@ export function rotasAtendimentos({ pool, cifra }) {
     }));
   });
 
-  rotas.patch('/:id/documentos/:documentoId', async (req, res) => {
-    const { params, body } = validar(req, { params: esquemas.idDocumento, body: esquemas.documento });
-    const { sessao } = res.locals;
-    res.json(await emTransacao(pool, sessao, async (cliente) => {
-      const { rowCount } = await cliente.query('update documentos set entregue = $1 where id = $2 and atendimento_id = $3',
-        [body.entregue, params.documentoId, params.id]);
-      if (!rowCount) throw naoEncontrado();
-      await auditar(cliente, sessao, body.entregue ? 'entregar' : 'desmarcar', 'documento', params.documentoId);
-      const [documento] = await buscarDocumentos(cliente, params.id, params.documentoId);
-      return documento;
-    }));
-  });
-
   rotas.put('/:id/velorio', async (req, res) => {
     const { params: { id }, body } = validar(req, { params: esquemas.id, body: esquemas.velorio });
     const { sessao } = res.locals;
