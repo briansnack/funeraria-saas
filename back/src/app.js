@@ -3,10 +3,12 @@ import helmet from 'helmet';
 import { criarCifra } from './cifra.js';
 import { criarCarteiro } from './email.js';
 import { ErroApi, naoEncontrado, tratarErro } from './erros.js';
+import { rotasArquivos } from './rotas/arquivos.js';
 import { rotasAtendimentos } from './rotas/atendimentos.js';
 import { rotasAuth } from './rotas/auth.js';
 import { rotasEquipe } from './rotas/equipe.js';
 import { rotasSalas } from './rotas/salas.js';
+import { rotasValores } from './rotas/valores.js';
 import { exigirLogin } from './sessao.js';
 
 const LIMITES = { loginPorIp: 20, loginPorConta: 10, cadastroPorIp: 5, codigoPorIp: 20, codigoPorConta: 5 };
@@ -35,7 +37,9 @@ export function criarApp({ config, pool, limites = LIMITES, enviarCodigo = criar
   api.use(exigirLogin(pool));
   api.use(rotasSalas({ pool }));
   api.use(rotasEquipe({ pool }));
-  api.use('/atendimentos', rotasAtendimentos({ pool, cifra: criarCifra(config.chaveCifra) }));
+  api.use(rotasValores({ pool }));
+  const cifra = criarCifra(config.chaveCifra);
+  api.use('/atendimentos', rotasAtendimentos({ pool, cifra }), rotasArquivos({ pool, cifra }));
 
   app.use('/api', api);
   app.use(() => { throw naoEncontrado(); });

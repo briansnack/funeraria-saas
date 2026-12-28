@@ -16,6 +16,7 @@ export const muitasTentativas = () =>
 const POR_RESTRICAO = {
   usuarios_email_key: () => new ErroApi(409, 'email_em_uso', 'Este e-mail já está em uso.'),
   salas_nome_key: () => new ErroApi(409, 'sala_em_uso', 'Já existe uma sala com este nome.'),
+  servicos_nome_key: () => new ErroApi(409, 'servico_em_uso', 'Já existe um serviço com este nome.'),
   velorios_sem_conflito: () => new ErroApi(409, 'conflito_horario', 'A sala já está reservada neste horário.'),
   velorios_atendimento_ativo: () => new ErroApi(400, 'validacao', 'Atendimento cancelado não aceita velório.'),
   velorios_periodo_valido: () =>
@@ -23,6 +24,7 @@ const POR_RESTRICAO = {
   // Registro de outra empresa cai aqui e recebe a mesma resposta de um que não existe.
   velorios_atendimento_fkey: naoEncontrado,
   velorios_sala_fkey: naoEncontrado,
+  atendimentos_servico_fkey: naoEncontrado,
 };
 
 function traduzir(erro) {

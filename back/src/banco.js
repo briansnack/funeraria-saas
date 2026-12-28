@@ -33,17 +33,20 @@ export async function conferirPapel(pool) {
   if (papel.sem_tabelas) throw new Error('Banco sem tabelas. Rode "npm run migrar -w back".');
 }
 
-// "true" limita o valor à transação: a conexão volta ao pool sem empresa definida.
-export const definirEmpresa = (cliente, funerariaId) =>
-  cliente.query("select set_config('app.funeraria_id', $1, true)", [funerariaId]);
+// Diz ao RLS a empresa, a pessoa e o papel. Sem papel, a pessoa só enxerga os próprios atendimentos.
+// "true" limita os valores à transação: a conexão volta ao pool sem ninguém definido.
+export const definirAcesso = (cliente, sessao) =>
+  cliente.query(`
+    select set_config('app.funeraria_id', $1, true), set_config('app.usuario_id', $2, true), set_config('app.papel', $3, true)`,
+  [sessao?.funeraria_id ?? '', sessao?.usuario_id ?? '', sessao?.papel ?? '']);
 
-// Todo acesso a dados de empresa passa por aqui. funerariaId vem da sessão, nunca da requisição.
-export async function emTransacao(pool, funerariaId, executar) {
+// Todo acesso a dados de empresa passa por aqui. A sessão vem do banco, nunca da requisição.
+export async function emTransacao(pool, sessao, executar) {
   const cliente = await pool.connect();
   let falhaNaConexao;
   try {
     await cliente.query('begin');
-    await definirEmpresa(cliente, funerariaId);
+    await definirAcesso(cliente, sessao);
     const resultado = await executar(cliente);
     await cliente.query('commit');
     return resultado;

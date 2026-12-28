@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync, randomBytes, randomInt } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { auditar, definirEmpresa, emTransacao } from '../banco.js';
+import { auditar, definirAcesso, emTransacao } from '../banco.js';
 import { codigoInvalido, ErroApi, muitasTentativas } from '../erros.js';
 import { conferirSenha, gerarHash } from '../senha.js';
 import { abrirSessao, buscarSessao, encerrarSessao, enviarCookie, exigirLogin, limparCookie, paraUsuario } from '../sessao.js';
@@ -51,7 +51,7 @@ export function rotasAuth({ config, pool, limites, enviarCodigo }) {
     const { token, usuario } = await emTransacao(pool, null, async (cliente) => {
       const { rows: [conta] } = await cliente.query('select * from criar_conta($1, $2, $3, $4)',
         [body.nomeFuneraria, body.nome, body.email, senhaHash]);
-      await definirEmpresa(cliente, conta.funeraria_id);
+      await definirAcesso(cliente, conta);
       return abrirSessao(cliente, req, conta, 'cadastro');
     });
     enviarCookie(res, config, token);
@@ -64,7 +64,7 @@ export function rotasAuth({ config, pool, limites, enviarCodigo }) {
     if (!await conferirSenha(senha, conta?.senha_hash)) {
       throw new ErroApi(401, 'credenciais_invalidas', 'E-mail ou senha incorretos.');
     }
-    const { token, usuario } = await emTransacao(pool, conta.funeraria_id,
+    const { token, usuario } = await emTransacao(pool, conta,
       (cliente) => abrirSessao(cliente, req, conta, 'login'));
     enviarCookie(res, config, token);
     res.json(usuario);
@@ -100,7 +100,7 @@ export function rotasAuth({ config, pool, limites, enviarCodigo }) {
     validar(req, {});
     const sessao = await buscarSessao(pool, req);
     if (sessao) {
-      await emTransacao(pool, sessao.funeraria_id, async (cliente) => {
+      await emTransacao(pool, sessao, async (cliente) => {
         await encerrarSessao(cliente, req);
         await auditar(cliente, sessao, 'logout', 'usuario', sessao.usuario_id);
       });

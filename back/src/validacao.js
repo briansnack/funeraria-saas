@@ -37,6 +37,10 @@ const email = z.string().trim().toLowerCase().max(254).pipe(z.email('E-mail inv�
 const senhaNova = z.string().min(8).max(128);
 const status = z.enum(['aberto', 'em_andamento', 'concluido', 'cancelado']);
 
+const formaPagamento = z.enum(['pix', 'cartao', 'boleto']);
+const velorio = z.strictObject({ salaId: z.uuid(), inicio: instante, fim: instante });
+const valorCentavos = z.number().int().min(0, 'Valor inválido.').max(100_000_000, 'Valor alto demais.');
+
 const dadosAtendimento = z.strictObject({
   falecidoNome: texto(200),
   falecidoCpf: opcional(cpf),
@@ -47,6 +51,8 @@ const dadosAtendimento = z.strictObject({
   localSepultamento: opcional(texto(200)),
   sepultamentoEm: opcional(instante),
   observacoes: opcional(texto(5000)),
+  servicoId: z.uuid('Escolha o serviço.'),
+  formaPagamento: opcional(formaPagamento),
 });
 
 export const esquemas = {
@@ -59,11 +65,25 @@ export const esquemas = {
   acessoUsuario: z.strictObject({ ativo: z.boolean() }),
   filtroHistorico: z.strictObject({ usuarioId: z.uuid().optional(), antes: z.uuid().optional() }),
   sala: z.strictObject({ nome: texto(100) }),
-  dadosAtendimento,
-  alteracaoAtendimento: dadosAtendimento.extend({ status }),
-  filtroAtendimentos: z.strictObject({ status: status.optional() }),
+  // O velório pode ser marcado junto com o registro: ou os dois são gravados, ou nenhum.
+  novoAtendimento: dadosAtendimento.extend({ velorio: opcional(velorio) }),
+  // Atendimento antigo não tem serviço; nulo mantém o que está gravado.
+  alteracaoAtendimento: dadosAtendimento.extend({ status, servicoId: opcional(z.uuid('Escolha o serviço.')) }),
+  filtroAtendimentos: z.strictObject({ status: status.optional(), usuarioId: z.uuid().optional() }),
   documento: z.strictObject({ entregue: z.boolean() }),
-  velorio: z.strictObject({ salaId: z.uuid(), inicio: instante, fim: instante }),
+  velorio,
+  disponibilidade: z.strictObject({ inicio: instante, fim: instante, atendimentoId: z.uuid().optional() })
+    .refine(({ inicio, fim }) => fim > inicio, { path: ['fim'], error: 'O fim precisa ser depois do início.' }),
+  servico: z.strictObject({ nome: texto(100), valorCentavos }),
+  precoServico: z.strictObject({ valorCentavos }),
+  filtroValores: z.strictObject({
+    servicoId: z.uuid().optional(),
+    formaPagamento: z.enum([...formaPagamento.options, 'indefinido']).optional(),
+    inicio: instante.optional(),
+    fim: instante.optional(),
+  }),
+  arquivo: z.instanceof(Buffer, { error: 'Escolha um arquivo.' }),
+  idArquivo: z.strictObject({ id: z.uuid(), arquivoId: z.uuid() }),
   id: z.strictObject({ id: z.uuid() }),
   idDocumento: z.strictObject({ id: z.uuid(), documentoId: z.uuid() }),
   periodo: z.strictObject({ inicio: instante, fim: instante }).refine(({ inicio, fim }) => {

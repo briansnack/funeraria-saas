@@ -2,24 +2,28 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, mock, test } from 'node:test';
 import { conferirPapel, criarPool, emTransacao } from '../src/banco.js';
-import { ambiente, config, CPF, dados, novaConta, OUTRO_CPF, pool, SENHA, subir, TELEFONE } from './apoio.js';
+import { ambiente, config, CPF, dados, novaConta, OUTRO_CPF, pool, SENHA, SERVICO, subir, TELEFONE } from './apoio.js';
 
 const SEM_LIMITE = { loginPorIp: 1000, loginPorConta: 1000, cadastroPorIp: 1000, codigoPorIp: 1000, codigoPorConta: 1000 };
 const enviados = [];
 const enviarCodigo = async (email) => { enviados.push(email); };
 let api, a, b;
 
+const pedirCom = (cookie, servico) => (metodo, rota, corpo) => api.chamar(metodo, rota,
+  { cookie, corpo: corpo?.servicoId === SERVICO ? { ...corpo, servicoId: servico.id } : corpo });
+
 // Cada empresa de teste já nasce com sala, atendimento e velório.
 async function criarEmpresa() {
   const conta = novaConta();
   const cadastro = await api.chamar('POST', '/auth/cadastro', { corpo: conta });
   assert.equal(cadastro.status, 201, cadastro.texto);
-  const pedir = (metodo, rota, corpo) => api.chamar(metodo, rota, { corpo, cookie: cadastro.cookie });
+  const { corpo: servicos } = await api.chamar('GET', '/servicos', { cookie: cadastro.cookie });
+  const pedir = pedirCom(cadastro.cookie, servicos[0]);
   const sala = (await pedir('POST', '/salas', { nome: 'Sala 1' })).corpo;
   const atendimento = (await pedir('POST', '/atendimentos', dados())).corpo;
   const velorio = await pedir('PUT', `/atendimentos/${atendimento.id}/velorio`, horario(sala.id, 8, 12));
   assert.equal(velorio.status, 200, velorio.texto);
-  return { conta, cadastro, usuario: cadastro.corpo, cookie: cadastro.cookie, pedir, sala, atendimento };
+  return { conta, cadastro, usuario: cadastro.corpo, cookie: cadastro.cookie, pedir, sala, atendimento, servico: servicos[0] };
 }
 const hora = (h) => new Date(Date.UTC(2026, 4, 10, h)).toISOString();
 const horario = (salaId, inicio, fim) => ({ salaId, inicio: hora(inicio), fim: hora(fim) });
@@ -92,6 +96,8 @@ const PROTEGIDAS = [
   ['GET', `/atendimentos/${ID}`], ['PUT', `/atendimentos/${ID}`], ['PATCH', `/atendimentos/${ID}/documentos/${ID}`],
   ['PUT', `/atendimentos/${ID}/velorio`], ['DELETE', `/atendimentos/${ID}/velorio`], ['GET', '/agenda'],
   ['GET', '/usuarios'], ['POST', '/usuarios'], ['PATCH', `/usuarios/${ID}`], ['GET', '/historico'],
+  ['GET', '/disponibilidade'], ['GET', '/servicos'], ['POST', '/servicos'], ['PATCH', `/servicos/${ID}`], ['GET', '/valores'],
+  ['POST', `/atendimentos/${ID}/arquivos`], ['GET', `/atendimentos/${ID}/arquivos/${ID}`], ['DELETE', `/atendimentos/${ID}/arquivos/${ID}`],
 ];
 test('sem login: todas as rotas protegidas respondem 401', async () => {
   for (const [metodo, rota] of PROTEGIDAS) {
@@ -116,7 +122,8 @@ test('atendimento: criar, ler, alterar, listar e marcar documento', async () => 
   const criado = await a.pedir('POST', '/atendimentos', dados());
   assert.equal(criado.status, 201, criado.texto);
   const { id, documentos, criadoEm, atualizadoEm, ...resto } = criado.corpo;
-  assert.deepEqual(resto, { ...dados({ sepultamentoEm: '2026-03-01T13:00:00.000Z' }), status: 'aberto', velorio: null });
+  assert.deepEqual(resto, { ...dados({ sepultamentoEm: '2026-03-01T13:00:00.000Z', servicoId: a.servico.id }), status: 'aberto', velorio: null,
+    arquivos: [], servicoNome: a.servico.nome, valorCentavos: a.servico.valorCentavos, criadoPorNome: 'Pessoa Teste' });
   assert.equal(documentos.length, 5);
   assert.ok(Date.parse(criadoEm) && Date.parse(atualizadoEm));
   assert.deepEqual((await a.pedir('GET', `/atendimentos/${id}`)).corpo, criado.corpo);
@@ -125,17 +132,20 @@ test('atendimento: criar, ler, alterar, listar e marcar documento', async () => 
   assert.deepEqual(documento.corpo, { ...documentos[0], entregue: true });
 
   // Opcionais ausentes valem como null.
-  const { falecidoCpf, localSepultamento, sepultamentoEm, observacoes, ...minimo } = dados({ falecidoNome: ' Outro Nome ' });
+  const { falecidoCpf, localSepultamento, sepultamentoEm, observacoes, formaPagamento, servicoId, ...minimo } = dados({ falecidoNome: ' Outro Nome ' });
   const alterado = await a.pedir('PUT', `/atendimentos/${id}`, { ...minimo, status: 'concluido' });
   assert.equal(alterado.status, 200, alterado.texto);
   assert.equal(alterado.corpo.falecidoNome, 'Outro Nome');
   assert.equal(alterado.corpo.falecidoCpf, null);
   assert.equal(alterado.corpo.sepultamentoEm, null);
+  assert.equal(alterado.corpo.formaPagamento, null);
+  assert.equal(alterado.corpo.servicoId, a.servico.id);
 
   const lista = await a.pedir('GET', '/atendimentos?status=concluido');
   assert.deepEqual(lista.corpo, [{
     id, falecidoNome: 'Outro Nome', responsavelNome: minimo.responsavelNome, dataObito: '2026-02-28',
     status: 'concluido', criadoEm, documentosEntregues: 1, documentosTotal: 5,
+    valorCentavos: a.servico.valorCentavos, criadoPorNome: 'Pessoa Teste',
   }]);
   // Mais recentes primeiro.
   assert.equal((await a.pedir('GET', '/atendimentos')).corpo[0].id, id);
@@ -258,6 +268,15 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
     ['POST', '/atendimentos', dados({ dataObito: '0000-01-01' }), 'dataObito'],
     ['POST', '/atendimentos', dados({ sepultamentoEm: '2026-03-01T10:00:00' }), 'sepultamentoEm'],
     ['POST', '/atendimentos', dados({ observacoes: 'x'.repeat(5001) }), 'observacoes'],
+    ['POST', '/atendimentos', dados({ servicoId: null }), 'servicoId'],
+    ['POST', '/atendimentos', dados({ formaPagamento: 'cheque' }), 'formaPagamento'],
+    ['POST', '/atendimentos', dados({ valorCentavos: 1 }), 'valorCentavos'],
+    ['POST', '/atendimentos', dados({ velorio: { salaId: a.sala.id, inicio: hora(1) } }), 'velorio.fim'],
+    ['POST', '/servicos', { nome: 'x', valorCentavos: -1 }, 'valorCentavos'],
+    ['POST', '/servicos', { nome: 'x', valorCentavos: 1.5 }, 'valorCentavos'],
+    ['GET', '/valores?formaPagamento=cheque', undefined, 'formaPagamento'],
+    ['GET', `/disponibilidade?inicio=${hora(5)}&fim=${hora(4)}`, undefined, 'fim'],
+    ['POST', `/atendimentos/${id}/arquivos`, undefined, 'corpo'],
     ['GET', '/atendimentos/1', undefined, 'id'],
     ['GET', `/atendimentos/${id}?extra=1`, undefined, 'extra'],
     ['PUT', `/atendimentos/${id}`, dados(), 'status'],
@@ -288,7 +307,7 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
 
 test('cifra no banco: sem texto claro; valor trocado entre registros falha sem vazar nada', async () => {
   const outro = (await a.pedir('POST', '/atendimentos', dados())).corpo;
-  const noBanco = (executar) => emTransacao(pool, a.usuario.funeraria.id, executar);
+  const noBanco = (executar) => emTransacao(pool, { funeraria_id: a.usuario.funeraria.id, usuario_id: a.usuario.id, papel: 'dono' }, executar);
   const { rows: [linha] } = await noBanco((c) => c.query('select * from atendimentos where id = $1', [a.atendimento.id]));
   for (const valor of [CPF, OUTRO_CPF, TELEFONE]) assert.ok(!JSON.stringify(linha).includes(valor));
   assert.match(linha.falecido_cpf_cifrado, /^v1\./);
@@ -340,16 +359,16 @@ async function criarFuncionario(empresa) {
   const criado = await empresa.pedir('POST', '/usuarios', corpo);
   assert.equal(criado.status, 201, criado.texto);
   const { cookie } = await api.chamar('POST', '/auth/login', { corpo: { email: corpo.email, senha: SENHA } });
-  return { ...criado.corpo, cookie, pedir: (metodo, rota, dado) => api.chamar(metodo, rota, { corpo: dado, cookie }) };
+  return { ...criado.corpo, cookie, pedir: pedirCom(cookie, empresa.servico) };
 }
 
-test('equipe: funcionário trabalha nos atendimentos, mas não vê equipe nem histórico', async () => {
+test('equipe: funcionário não vê equipe, histórico nem valores', async () => {
   const f = await criarFuncionario(a);
   assert.equal(f.papel, 'funcionario');
   assert.ok(!('senha_hash' in f));
-  assert.equal((await f.pedir('GET', `/atendimentos/${a.atendimento.id}`)).status, 200);
   for (const [metodo, rota, corpo] of [['GET', '/usuarios'], ['POST', '/usuarios', novaConta()],
-    ['PATCH', `/usuarios/${f.id}`, { ativo: true }], ['GET', '/historico']]) {
+    ['PATCH', `/usuarios/${f.id}`, { ativo: true }], ['GET', '/historico'],
+    ['GET', '/valores'], ['POST', '/servicos', { nome: 'x', valorCentavos: 1 }], ['PATCH', `/servicos/${a.servico.id}`, { valorCentavos: 1 }]]) {
     verErro(await f.pedir(metodo, rota, corpo), 403, 'sem_permissao');
   }
   verErro(await a.pedir('POST', '/usuarios', { nome: 'x', email: b.conta.email, senha: SENHA }), 409, 'email_em_uso');
@@ -368,17 +387,19 @@ test('equipe: desativar derruba a sessão na hora; dono e usuário de outra empr
 test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa e não mistura empresas', async () => {
   const c = await criarEmpresa();
   const f = await criarFuncionario(c);
-  const rota = `/atendimentos/${c.atendimento.id}`;
-  await f.pedir('PATCH', `${rota}/documentos/${c.atendimento.documentos[0].id}`, { entregue: true });
+  const doF = (await f.pedir('POST', '/atendimentos', dados())).corpo;
+  const rota = `/atendimentos/${doF.id}`;
+  await f.pedir('PATCH', `${rota}/documentos/${doF.documentos[0].id}`, { entregue: true });
   await f.pedir('PUT', rota, dados({ status: 'aberto' }));
   await f.pedir('PUT', rota, dados({ status: 'cancelado' }));
   const doFuncionario = (await c.pedir('GET', `/historico?usuarioId=${f.id}`)).corpo;
-  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'entregar', 'login']);
+  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'entregar', 'criar', 'login']);
   assert.equal(doFuncionario.proximo, null);
-  assert.equal(doFuncionario.itens[2].documentoNome, c.atendimento.documentos[0].nome);
-  assert.equal(doFuncionario.itens[2].atendimentoId, c.atendimento.id);
+  assert.equal(doFuncionario.itens[2].documentoNome, doF.documentos[0].nome);
+  assert.equal(doFuncionario.itens[2].atendimentoId, doF.id);
 
-  // O velório saiu com o cancelamento, mas o registro continua ligado ao atendimento.
+  // O velório sai com o cancelamento, mas o registro continua ligado ao atendimento.
+  await c.pedir('PUT', `/atendimentos/${c.atendimento.id}`, dados({ status: 'cancelado' }));
   const tudo = (await c.pedir('GET', '/historico')).corpo.itens;
   assert.equal(tudo.find((i) => i.acao === 'agendar').alvoNome, 'Falecido Teste');
 
@@ -392,6 +413,112 @@ test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa 
   const deB = (await b.pedir('GET', '/historico')).corpo.itens;
   assert.ok(deB.length && deB.every((i) => !tudo.some((x) => x.id === i.id)));
   assert.deepEqual((await b.pedir('GET', `/historico?antes=${primeira.proximo}`)).corpo.itens, []);
+});
+
+const PDF = Buffer.from('%PDF-1.4 conteudo ficticio');
+const enviar = (quem, id, bytes = PDF, nome = 'Certidão nº 1.pdf') => api.chamar('POST', `/atendimentos/${id}/arquivos`,
+  { bytes, cookie: quem.cookie, cabecalhos: { 'content-type': 'application/octet-stream', 'x-nome-arquivo': encodeURIComponent(nome) } });
+
+test('funcionários: um não vê nem altera nada do outro; o dono vê tudo', async () => {
+  const c = await criarEmpresa();
+  const [f, g] = [await criarFuncionario(c), await criarFuncionario(c)];
+  const doF = (await f.pedir('POST', '/atendimentos', dados({ velorio: horario(c.sala.id, 14, 16) }))).corpo;
+  assert.equal(doF.velorio.salaNome, 'Sala 1');
+  const arquivo = (await enviar(f, doF.id)).corpo;
+  const rota = `/atendimentos/${doF.id}`;
+  for (const [metodo, caminho, corpo] of [
+    ['GET', rota], ['PUT', rota, dados({ status: 'cancelado' })], ['PATCH', `${rota}/documentos/${doF.documentos[0].id}`, { entregue: true }],
+    ['PUT', `${rota}/velorio`, horario(c.sala.id, 18, 19)], ['DELETE', `${rota}/velorio`],
+    ['GET', `${rota}/arquivos/${arquivo.id}`], ['DELETE', `${rota}/arquivos/${arquivo.id}`],
+  ]) verErro(await g.pedir(metodo, caminho, corpo), 404, 'nao_encontrado');
+  verErro(await enviar(g, doF.id), 404, 'nao_encontrado');
+
+  const periodo = `inicio=${hora(0)}&fim=${hora(23)}`;
+  for (const lista of ['/atendimentos', `/atendimentos?usuarioId=${f.id}`, `/agenda?${periodo}`]) {
+    assert.deepEqual((await g.pedir('GET', lista)).corpo, [], lista);
+  }
+  assert.deepEqual((await f.pedir('GET', '/atendimentos')).corpo.map((i) => i.id), [doF.id]);
+  assert.deepEqual((await f.pedir('GET', `/agenda?${periodo}`)).corpo.map((i) => i.atendimentoId), [doF.id]);
+  assert.equal((await c.pedir('GET', '/atendimentos')).corpo.length, 2);
+  assert.deepEqual((await c.pedir('GET', `/atendimentos?usuarioId=${f.id}`)).corpo.map((i) => i.id), [doF.id]);
+  assert.equal((await c.pedir('GET', rota)).corpo.arquivos.length, 1);
+  assert.equal((await c.pedir('GET', `${rota}/arquivos/${arquivo.id}`)).status, 200);
+});
+
+test('disponibilidade: avisa que a sala está ocupada por colega sem dizer por quem', async () => {
+  const c = await criarEmpresa();
+  const f = await criarFuncionario(c);
+  const livre = (await c.pedir('POST', '/salas', { nome: 'Sala 2' })).corpo;
+  const ver = (inicio, fim, extra = '') => f.pedir('GET', `/disponibilidade?inicio=${hora(inicio)}&fim=${hora(fim)}${extra}`);
+  const resposta = await ver(11, 13);
+  assert.deepEqual(resposta.corpo.map((s) => [s.nome, s.ocupada.length]), [['Sala 1', 1], ['Sala 2', 0]]);
+  assert.equal(Date.parse(resposta.corpo[0].ocupada[0].fim), Date.parse(hora(12)));
+  assert.ok(!resposta.texto.includes(c.atendimento.id) && !resposta.texto.includes('Falecido'));
+  assert.equal((await ver(12, 13)).corpo[0].ocupada.length, 0);
+  assert.equal((await ver(11, 13, `&atendimentoId=${c.atendimento.id}`)).corpo[0].ocupada.length, 0);
+
+  // Sala ocupada: nem o velório nem o atendimento são gravados.
+  verErro(await f.pedir('POST', '/atendimentos', dados({ velorio: horario(c.sala.id, 11, 13) })), 409, 'conflito_horario');
+  assert.deepEqual((await f.pedir('GET', '/atendimentos')).corpo, []);
+  assert.equal((await f.pedir('POST', '/atendimentos', dados({ velorio: horario(livre.id, 11, 13) }))).status, 201);
+  assert.ok(!(await b.pedir('GET', `/disponibilidade?inicio=${hora(11)}&fim=${hora(13)}`)).texto.includes(livre.id));
+});
+
+test('arquivos: volta idêntico, fica cifrado no banco e recusa tipo disfarçado, nome ruim e excesso', async () => {
+  const { id } = (await a.pedir('POST', '/atendimentos', dados())).corpo;
+  const criado = await enviar(a, id, PDF, 'C:\\pasta\\Certidão nº 1.pdf');
+  assert.equal(criado.status, 201, criado.texto);
+  assert.equal(criado.corpo.nome, 'Certidão nº 1.pdf');
+  assert.equal(criado.corpo.tamanho, PDF.length);
+  const aberto = await a.pedir('GET', `/atendimentos/${id}/arquivos/${criado.corpo.id}`);
+  assert.deepEqual(aberto.conteudo, PDF);
+  assert.equal(aberto.headers.get('content-type'), 'application/pdf');
+  assert.equal(aberto.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(aberto.headers.get('cache-control'), 'no-store');
+
+  const sessao = { funeraria_id: a.usuario.funeraria.id, usuario_id: a.usuario.id, papel: 'dono' };
+  const { rows: [linha] } = await emTransacao(pool, sessao, (c) => c.query('select conteudo from arquivos where id = $1', [criado.corpo.id]));
+  assert.ok(!linha.conteudo.includes('conteudo ficticio'));
+
+  verErro(await enviar(a, id, Buffer.from('<script>alert(1)</script>'), 'foto.pdf'), 400, 'validacao');
+  verErro(await enviar(a, id, PDF, ''), 400, 'validacao');
+  verErro(await enviar(a, id, Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)])), 400, 'validacao');
+  verErro(await b.pedir('GET', `/atendimentos/${id}/arquivos/${criado.corpo.id}`), 404, 'nao_encontrado');
+
+  const envios = await Promise.all(Array.from({ length: 21 }, () => enviar(a, id)));
+  assert.equal(envios.filter((r) => r.status === 201).length, 19);
+  assert.ok(envios.filter((r) => r.status !== 201).every((r) => r.corpo.erro.codigo === 'limite_arquivos'));
+  assert.equal((await a.pedir('DELETE', `/atendimentos/${id}/arquivos/${criado.corpo.id}`)).status, 204);
+  assert.equal((await a.pedir('GET', `/atendimentos/${id}`)).corpo.arquivos.length, 19);
+  const { itens } = (await a.pedir('GET', '/historico')).corpo;
+  assert.deepEqual([itens[1].acao, itens[1].alvoNome], ['excluir', 'Falecido Teste']);
+});
+
+test('valores: soma e filtra; preço novo não muda o que já foi registrado', async () => {
+  const c = await criarEmpresa();
+  const novo = (await c.pedir('POST', '/servicos', { nome: 'Flores', valorCentavos: 10_050 })).corpo;
+  verErro(await c.pedir('POST', '/servicos', { nome: 'Flores', valorCentavos: 1 }), 409, 'servico_em_uso');
+  const flores = (await c.pedir('POST', '/atendimentos', dados({ servicoId: novo.id, formaPagamento: null }))).corpo;
+  assert.equal(flores.valorCentavos, 10_050);
+  await c.pedir('PATCH', `/servicos/${novo.id}`, { valorCentavos: 99_999 });
+  const editado = await c.pedir('PUT', `/atendimentos/${flores.id}`, dados({ servicoId: novo.id, formaPagamento: null, status: 'aberto' }));
+  assert.equal(editado.corpo.valorCentavos, 10_050);
+  const { id: cancelado } = (await c.pedir('POST', '/atendimentos', dados())).corpo;
+  await c.pedir('PUT', `/atendimentos/${cancelado}`, dados({ status: 'cancelado' }));
+
+  const ver = async (filtro = '') => (await c.pedir('GET', `/valores${filtro}`)).corpo;
+  const tudo = await ver();
+  assert.deepEqual([tudo.quantidade, tudo.totalCentavos], [2, 10_050 + c.servico.valorCentavos]);
+  assert.deepEqual((await ver(`?servicoId=${novo.id}`)).itens.map((i) => i.id), [flores.id]);
+  assert.deepEqual((await ver('?formaPagamento=indefinido')).itens.map((i) => i.id), [flores.id]);
+  assert.deepEqual((await ver('?formaPagamento=pix')).itens.map((i) => i.id), [c.atendimento.id]);
+  assert.deepEqual(await ver('?formaPagamento=boleto'), { quantidade: 0, totalCentavos: 0, itens: [] });
+  const agora = Date.now();
+  const entre = (de, ate) => ver(`?inicio=${new Date(agora + de).toISOString()}&fim=${new Date(agora + ate).toISOString()}`);
+  assert.equal((await entre(-3_600_000, 3_600_000)).quantidade, 2);
+  assert.equal((await entre(3_600_000, 7_200_000)).quantidade, 0);
+  verErro(await c.pedir('POST', '/atendimentos', dados({ servicoId: b.servico.id })), 404, 'nao_encontrado');
+  verErro(await b.pedir('PATCH', `/servicos/${novo.id}`, { valorCentavos: 1 }), 404, 'nao_encontrado');
 });
 
 test('recuperar senha: resposta igual sem conta, código de uso único e sessões antigas derrubadas', async () => {
