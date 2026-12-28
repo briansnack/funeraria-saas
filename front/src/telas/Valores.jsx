@@ -71,7 +71,7 @@ export default function Valores() {
           <button type="button" className="botao" onClick={() => setParametros({}, { replace: true })}>Limpar filtros</button>
         )}
       </div>
-      {erro ? <Falha erro={erro} aoTentar={recarregar} /> : !dados ? <Carregando /> : <Resultado dados={dados} servicos={servicos.dados} />}
+      {erro ? <Falha erro={erro} aoTentar={recarregar} /> : !dados ? <Carregando /> : <Resultado dados={dados} servicos={servicos.dados} f={f} filtrar={filtrar} />}
       {!filtrado && <Precos {...servicos} />}
     </>
   )
@@ -83,6 +83,7 @@ const somar = (grupos, campo) => grupos.reduce((soma, g) => soma + g[campo], 0)
 const porPagamento = (grupos) =>
   [...Object.entries(PAGAMENTO), [null, 'A definir']].map(([forma, nome], n) => ({
     nome,
+    filtro: forma ?? 'indefinido',
     cor: forma ? `var(--serie-${n + 1})` : 'var(--serie-outros)',
     valor: somar(grupos.filter((g) => g.formaPagamento === forma), 'valorCentavos'),
   }))
@@ -93,12 +94,16 @@ function porServico(grupos, servicos) {
   const comCor = servicos.slice(0, CORES)
   const quantos = (filtro) => somar(grupos.filter(filtro), 'quantidade')
   return [
-    ...comCor.map((s, n) => ({ nome: s.nome, cor: `var(--serie-${n + 1})`, valor: quantos((g) => g.servicoId === s.id) })),
+    ...comCor.map((s, n) => ({ nome: s.nome, filtro: s.id, cor: `var(--serie-${n + 1})`, valor: quantos((g) => g.servicoId === s.id) })),
+    // Junta vários serviços, então não corresponde a um filtro e não é clicável.
     { nome: 'Outros', cor: 'var(--serie-outros)', valor: quantos((g) => !comCor.some((s) => s.id === g.servicoId)) },
   ]
 }
 
-function Resultado({ dados, servicos }) {
+function Resultado({ dados, servicos, f, filtrar }) {
+  // Clicar no que já está escolhido desfaz a escolha.
+  const alternar = (nome) => (valor) => filtrar(nome, f[nome] === valor ? '' : valor)
+
   return (
     <>
       <p className="total" role="status">
@@ -107,8 +112,10 @@ function Resultado({ dados, servicos }) {
       </p>
       {dados.quantidade > 0 && servicos && (
         <div className="graficos">
-          <Pizza titulo="Valor por forma de pagamento" fatias={porPagamento(dados.grupos)} mostrar={reais} />
-          <Pizza titulo="Atendimentos por serviço" fatias={porServico(dados.grupos, servicos)} mostrar={(n) => `${n} ${n === 1 ? 'atendimento' : 'atendimentos'}`} />
+          <Pizza titulo="Valor por forma de pagamento" fatias={porPagamento(dados.grupos)} mostrar={reais}
+            escolhida={f.pagamento} aoEscolher={alternar('pagamento')} />
+          <Pizza titulo="Atendimentos por serviço" fatias={porServico(dados.grupos, servicos)} mostrar={(n) => `${n} ${n === 1 ? 'atendimento' : 'atendimentos'}`}
+            escolhida={f.servico} aoEscolher={alternar('servico')} />
         </div>
       )}
       {dados.itens.length === 0 ? <p className="vazio">Nenhum atendimento com esses filtros.</p> : (

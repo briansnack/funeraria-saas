@@ -252,7 +252,12 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 .grafico .apagada { opacity: .4; }
 .dica-fatia { position: absolute; z-index: 1; width: max-content; max-width: 14rem; padding: .375rem .625rem; border: 1px solid var(--borda); border-radius: 8px; background: var(--papel); box-shadow: var(--sombra); font-size: .9375rem; pointer-events: none; transform: translate(-50%, -50%); }
 .grafico ul { flex: 1 1 12rem; }
-.grafico li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid var(--linha); }
+.grafico figcaption .fraco { display: block; font-size: .9375rem; font-weight: 400; }
+.grafico li { border-bottom: 1px solid var(--linha); }
+.grafico li button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; width: 100%; padding: .5rem; border: 0; border-radius: 8px; background: none; text-align: left; }
+.grafico li button:enabled:hover { background: var(--realce); }
+.grafico li button[aria-pressed="true"] { background: var(--marcado); }
+.grafico li button:disabled { cursor: default; opacity: 1; }
 .grafico li:last-child { border-bottom: 0; }
 .grafico li .fraco { display: block; font-size: .9375rem; }
 .cor { width: .875rem; height: .875rem; border-radius: 4px; }
