@@ -74,9 +74,8 @@ Códigos: 400 `validacao` ou `codigo_invalido`, 401 `nao_autenticado` ou `creden
 | POST /atendimentos | DadosAtendimento e velorio (salaId, inicio, fim) | 201 Atendimento |
 | GET /atendimentos/:id | | Atendimento |
 | PUT /atendimentos/:id | DadosAtendimento e status | Atendimento |
-| PATCH /atendimentos/:id/documentos/:documentoId | entregue | Documento |
 | PUT /atendimentos/:id/velorio | salaId, inicio, fim | Velorio (cria ou substitui) |
-| PUT /atendimentos/:id/documentos/:documentoId/arquivo | bytes em `application/octet-stream`, nome em `X-Nome-Arquivo` (codificado como URI) | Documento, já entregue; PDF, JPG, PNG ou WebP até 10 MB. Substitui o arquivo anterior |
+| PUT /atendimentos/:id/documentos/:documentoId/arquivo | bytes em `application/octet-stream`, nome em `X-Nome-Arquivo` (codificado como URI) | Documento, já entregue (só o envio marca a entrega); PDF, JPG, PNG ou WebP até 10 MB. Substitui o arquivo anterior |
 | GET /atendimentos/:id/documentos/:documentoId/arquivo | | o conteúdo do arquivo |
 | GET /agenda | ?inicio&fim (máximo 62 dias) | ItemAgenda[] que cruzam o período, por início |
 
