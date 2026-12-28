@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { api } from '../api.js'
 import { Alerta, Carregando, Confirmacao, Falha } from '../componentes.jsx'
-import { STATUS, dataPura, dia, diaHora, hora, mascaraCpf, mascaraTelefone, periodo } from '../formato.js'
+import { PAGAMENTO, STATUS, dataPura, dia, diaHora, hora, mascaraCpf, mascaraTelefone, periodo, reais } from '../formato.js'
 import { useBusca, useEnvio } from '../ganchos.js'
+import Arquivos from './Arquivos.jsx'
 import Velorio from './Velorio.jsx'
 
 export default function Detalhe() {
@@ -45,13 +46,19 @@ function Atendimento({ a, mudar, avisar }) {
             ['Data e hora', a.sepultamentoEm && diaHora(a.sepultamentoEm)],
             ['Observações', a.observacoes],
           ]} />
+          <Grupo titulo="Serviço e valor" itens={[
+            ['Serviço', a.servicoNome],
+            ['Valor', a.servicoId && reais(a.valorCentavos)],
+            ['Pagamento', PAGAMENTO[a.formaPagamento]],
+          ]} />
           <p className="dica">
-            Registrado em {dia(a.criadoEm)} às {hora(a.criadoEm)}. Última alteração em {dia(a.atualizadoEm)} às {hora(a.atualizadoEm)}.
+            Registrado por {a.criadoPorNome} em {dia(a.criadoEm)} às {hora(a.criadoEm)}. Última alteração em {dia(a.atualizadoEm)} às {hora(a.atualizadoEm)}.
           </p>
         </div>
         <div className="lateral">
           <Velorio a={a} mudar={mudar} avisar={avisar} />
           <Documentos a={a} mudar={mudar} />
+          <Arquivos a={a} mudar={mudar} />
         </div>
       </div>
     </article>
@@ -81,11 +88,11 @@ function Situacao({ a, mudar, avisar }) {
       avisar('')
       // O PUT leva a ficha inteira. Buscar de novo evita desfazer o que um colega acabou de editar.
       const { falecidoNome, falecidoCpf, dataObito, responsavelNome, responsavelCpf, responsavelTelefone,
-        localSepultamento, sepultamentoEm, observacoes } = await api(`/atendimentos/${a.id}`)
+        localSepultamento, sepultamentoEm, observacoes, servicoId, formaPagamento } = await api(`/atendimentos/${a.id}`)
       const salvo = await api(`/atendimentos/${a.id}`, {
         metodo: 'PUT',
         corpo: { falecidoNome, falecidoCpf, dataObito, responsavelNome, responsavelCpf, responsavelTelefone,
-          localSepultamento, sepultamentoEm, observacoes, status },
+          localSepultamento, sepultamentoEm, observacoes, servicoId, formaPagamento, status },
       })
       mudar(() => salvo)
       avisar(`Situação alterada para “${STATUS[status]}”.`)

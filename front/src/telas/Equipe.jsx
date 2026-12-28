@@ -83,7 +83,7 @@ function Nova({ aoCriar, avisar }) {
   return (
     <form className="ficha nova-pessoa" onSubmit={salvar} ref={form}>
       <h2>Adicionar funcionário</h2>
-      <p className="dica">Funcionários cuidam de atendimentos, documentos e agenda. Só o dono vê o histórico e a equipe.</p>
+      <p className="dica">Cada funcionário vê só os atendimentos que ele mesmo registrou. O dono vê todos, além dos valores, do histórico e da equipe.</p>
       <Campo rotulo="Nome" name="nome" required autoComplete="off" erro={erro?.campos.nome} />
       <Campo rotulo="E-mail" name="email" type="email" required autoComplete="off" erro={erro?.campos.email} />
       <Campo rotulo="Senha inicial" name="senha" type="password" required minLength={8} maxLength={128} autoComplete="new-password"

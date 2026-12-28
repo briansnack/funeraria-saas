@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { STATUS, digitos } from './formato.js'
+import { useBusca } from './ganchos.js'
 
 export function Campo({ rotulo, dica, erro, como: Tag = 'input', opcional, children, ...props }) {
   const id = useId()
@@ -65,6 +66,20 @@ export function BotaoTema() {
           : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />}
       </svg>
     </button>
+  )
+}
+
+// Filtro por pessoa da equipe, usado nas telas do dono.
+export function FiltroPessoa({ valor, aoMudar }) {
+  const { dados } = useBusca('/usuarios')
+  return (
+    <label className="filtro">
+      Mostrar{' '}
+      <select value={valor} onChange={(e) => aoMudar(e.target.value)}>
+        <option value="">Toda a equipe</option>
+        {dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}{!u.ativo && ' (desativado)'}</option>)}
+      </select>
+    </label>
   )
 }
 

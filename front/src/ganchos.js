@@ -6,22 +6,25 @@ export const Sessao = createContext(null)
 export const useSessao = () => useContext(Sessao)
 
 // Volta à tela anterior. Sem uma (página aberta direto pelo endereço), vai para a tela acima dela.
-// Devolve null quando não há para onde voltar.
+// Devolve null na tela inicial, que não tem para onde voltar.
 export function useVoltar() {
   const navegar = useNavigate()
   const { pathname } = useLocation()
+  if (pathname === '/atendimentos') return null
   // Da edição, sempre para a ficha: ela dá lugar à edição no histórico do navegador.
   if (pathname.endsWith('/editar')) return () => navegar(pathname.replace(/\/editar$/, ''), { replace: true })
   // idx é a posição que o React Router guarda no histórico; 0 é a primeira tela aberta no sistema.
   if (window.history.state?.idx > 0) return () => navegar(-1)
-  return pathname === '/atendimentos' ? null : () => navegar('/atendimentos', { replace: true })
+  return () => navegar('/atendimentos', { replace: true })
 }
 
+// Com caminho nulo, não busca nada.
 export function useBusca(caminho) {
   const [estado, setEstado] = useState({})
   const [vez, setVez] = useState(0)
 
   useEffect(() => {
+    if (!caminho) return
     const controle = new AbortController()
     const guardar = (novo) => !controle.signal.aborted && setEstado({ caminho, ...novo })
     api(caminho, { signal: controle.signal }).then(

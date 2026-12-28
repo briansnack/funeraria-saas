@@ -41,3 +41,12 @@ test('histórico: frase da ação, da situação e de ação desconhecida', () =
   assert.equal(frase('situacao_concluido', 'atendimento').texto, 'mudou para “Concluído” o atendimento de')
   assert.equal(frase('nova', 'sala').texto, 'nova (sala)')
 })
+
+test('dinheiro: lê o que a pessoa digita e recusa o que não é valor', () => {
+  for (const [texto, centavos] of [['2.500,00', 250000], ['2500', 250000], ['R$ 1.234.567,89', 123456789], ['0,5', 50], ['19,99', 1999]]) {
+    assert.equal(f.lerReais(texto), centavos, texto)
+    assert.equal(f.lerReais(f.paraCampoReais(centavos)), centavos)
+  }
+  for (const texto of ['', 'abc', '2.50', '1,234', '-5', '2.500.00']) assert.equal(f.lerReais(texto), null, texto)
+  assert.equal(f.reais(null), 'Não definido')
+})

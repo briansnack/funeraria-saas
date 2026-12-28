@@ -5,6 +5,8 @@ export const STATUS = {
   cancelado: 'Cancelado',
 }
 
+export const PAGAMENTO = { pix: 'Pix', cartao: 'Cartão', boleto: 'Boleto' }
+
 // Frases do histórico, na ordem: o que foi feito e, em seguida, o nome do alvo.
 const ACOES = {
   'usuario:cadastro': 'criou a conta da funerária',
@@ -22,6 +24,11 @@ const ACOES = {
   'documento:desmarcar': 'desmarcou a entrega de',
   'velorio:agendar': 'marcou o velório de',
   'velorio:remover': 'removeu o velório de',
+  'arquivo:enviar': 'enviou um arquivo para o atendimento de',
+  'arquivo:abrir': 'abriu um arquivo do atendimento de',
+  'arquivo:excluir': 'excluiu um arquivo do atendimento de',
+  'servico:criar': 'criou o serviço',
+  'servico:alterar_preco': 'mudou o preço de',
 }
 const SOBRE_SI = ['cadastro', 'login', 'logout', 'redefinir_senha']
 
@@ -52,6 +59,20 @@ export function mascaraTelefone(texto) {
   return `(${d.slice(0, 2)}) ${d.slice(2, corte)}${d.length > corte ? `-${d.slice(corte)}` : ''}`
 }
 
+// Dinheiro anda em centavos inteiros e só vira texto na tela.
+const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+export const reais = (centavos) => (centavos === null ? 'Não definido' : moeda.format(centavos / 100))
+export const paraCampoReais = (centavos) => (centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+// Aceita "2.500,00", "2500", "2500,5" e "R$ 2.500". Devolve null se não for um valor.
+export function lerReais(texto) {
+  const limpo = texto.replace(/R\$|\s/g, '')
+  if (!/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(limpo)) return null
+  return Math.round(Number(limpo.replaceAll('.', '').replace(',', '.')) * 100)
+}
+
+export const tamanho = (bytes) =>
+  bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`
+
 // Data pura (AAAA-MM-DD) não tem fuso: passar por new Date mostraria o dia anterior no Brasil.
 export const dataPura = (data) => data.split('-').reverse().join('/')
 
@@ -70,6 +91,7 @@ const formatador = (opcoes) => {
 export const hora = formatador({ hour: '2-digit', minute: '2-digit' })
 export const dia = formatador({ day: '2-digit', month: '2-digit', year: 'numeric' })
 export const diaCurto = formatador({ day: 'numeric', month: 'short' })
+export const mesLongo = formatador({ month: 'long', year: 'numeric' })
 export const semanaLonga = formatador({ weekday: 'long' })
 const semanaCurta = formatador({ weekday: 'short' })
 

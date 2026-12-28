@@ -58,7 +58,8 @@ main:focus { outline: none; }
 .topo { position: sticky; top: 0; z-index: 2; background: var(--escuro); color: #fff; box-shadow: var(--sombra); }
 .topo :focus-visible { outline-color: #fff; outline-offset: -3px; }
 .topo-dentro { display: flex; align-items: center; gap: 0 2rem; max-width: 76rem; margin: auto; padding: 0 1.5rem; }
-.empresa { display: flex; align-items: center; gap: .625rem; font-weight: 600; }
+.empresa { display: flex; align-items: center; gap: .625rem; padding: .375rem 0; color: #fff; font-weight: 600; text-decoration: none; }
+.empresa:hover { color: #ebb96d; }
 .empresa::before { content: ""; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 6px; background: url(/icone.svg) center / cover; }
 .topo nav { display: flex; gap: 1.5rem; margin-right: auto; white-space: nowrap; }
 .topo nav a { padding: .875rem 0; border-top: 3px solid transparent; color: #d3dfdf; text-decoration: none; border-bottom: 3px solid transparent; transition: color .2s, border-color .2s; }
@@ -132,7 +133,7 @@ main:focus { outline: none; }
 .filtros a:hover { color: var(--tinta); border-color: var(--borda); }
 .filtros a[aria-current] { color: var(--tinta); font-weight: 600; border-color: var(--acao); }
 .lista, .ficha, .detalhe section, .agenda, .salas, .historico > li, .equipe { border: 1px solid var(--linha); border-radius: var(--canto); background: var(--papel); box-shadow: var(--sombra); }
-.lista { width: 100%; border-spacing: 0; overflow: hidden; text-align: left; }
+.lista { width: 100%; overflow-wrap: break-word; border-spacing: 0; overflow: hidden; text-align: left; }
 .lista th, .lista td { padding: .875rem 1rem .875rem 0; border-bottom: 1px solid var(--linha); vertical-align: middle; }
 .lista :is(th, td):first-child { padding-left: 1.5rem; }
 .lista tbody tr:last-child > * { border-bottom: 0; }
@@ -143,7 +144,9 @@ main:focus { outline: none; }
 .lista tbody tr:hover a { text-decoration-color: currentColor; }
 .lista tbody th { width: 30%; font-weight: 600; }
 .lista tbody a::after { content: ""; position: absolute; inset: 0; }
-.lista td:nth-child(2), .lista td:nth-child(6) { white-space: nowrap; }
+.lista td:nth-child(2), .lista td:nth-child(n + 6), .lista .valor { white-space: nowrap; }
+.autor { display: block; color: var(--fraca); font-size: .9375rem; }
+.filtro + .lista { margin-top: 1rem; }
 .progresso { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; white-space: nowrap; }
 .tracos { display: inline-flex; gap: 3px; }
 .tracos i { width: .375rem; height: .875rem; border: 1px solid var(--borda); border-radius: 2px; }
@@ -183,7 +186,7 @@ progress::-moz-progress-bar { border-radius: 99px; background: var(--vela); }
 .documentos label { display: flex; align-items: center; gap: .75rem; min-height: 2.875rem; padding: .375rem 0; border-bottom: 1px solid var(--linha); cursor: pointer; }
 .documentos label:hover { background: var(--realce); }
 .documentos input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--acao); }
-.pendente { margin-left: auto; color: var(--pendente); }
+.pendente { margin-left: auto; white-space: nowrap; color: var(--pendente); }
 
 dialog { width: min(30rem, calc(100% - 2rem)); padding: 1.5rem; border: 1px solid var(--linha); border-radius: var(--canto); background: var(--papel); color: inherit; box-shadow: var(--sombra); animation: surgir .25s ease-out; }
 dialog::backdrop { background: rgb(10 18 20 / .6); backdrop-filter: blur(3px); }
@@ -209,8 +212,37 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 .salas form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 .75rem; margin-top: 1rem; }
 .salas form .botao { margin-top: 1.75rem; }
 
+.lateral .par { grid-template-columns: minmax(0, 1fr); }
+
+/* Arquivos */
+.arquivos li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 0; border-bottom: 1px solid var(--linha); }
+.arquivos p { color: var(--fraca); font-size: .9375rem; }
+.arquivos .botao { flex: none; }
+.enviar { position: relative; margin-top: 1rem; }
+/* O campo cobre o botão inteiro: clique, teclado e soltar o arquivo em cima funcionam sem script. */
+.enviar input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.enviar:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; }
+.livre { color: var(--certo); font-weight: 600; }
+
+/* Valores */
+.precos { scroll-margin-top: 5rem; }
+.filtros-valores { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; margin: 1.25rem 0; }
+.filtros-valores .filtro { display: grid; gap: .25rem; font-weight: 600; }
+.filtros-valores :is(select, input) { font-weight: 400; }
+.total { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-bottom: 1.25rem; padding: 1.25rem 1.5rem; border: 1px solid var(--linha); border-left: 4px solid var(--vela); border-radius: var(--canto); background: var(--papel); box-shadow: var(--sombra); }
+.total strong { font-size: 2rem; line-height: 1.2; }
+.lista .valor { text-align: right; padding-right: 1.5rem; }
+.precos li { display: block; padding: .75rem 0; border-radius: 0; border-bottom: 1px solid var(--linha); background: none; }
+.salas.precos > ul { display: block; }
+.salas.precos li form, .salas.precos > form { display: grid; grid-template-columns: minmax(0, 1fr) 10rem auto; align-items: end; gap: .5rem .75rem; margin: 0; }
+.salas.precos > form { margin-top: 1.25rem; }
+.salas.precos form .botao { margin: 0; }
+.precos .campo { margin: 0; }
+.precos li label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.precos li strong { align-self: center; }
+
 /* Histórico */
-.filtro-pessoa select { min-height: 2.75rem; max-width: 100%; margin-left: .5rem; padding: .375rem .75rem; border: 1px solid var(--borda); border-radius: 8px; background: var(--papel); }
+.filtro select, .filtro input { min-height: 2.75rem; max-width: 100%; padding: .375rem .75rem; border: 1px solid var(--borda); border-radius: 8px; background: var(--papel); }
 .historico { margin: 1.25rem 0 1.5rem; }
 .historico > li { padding: 1.25rem 1.5rem; }
 .historico > li + li { margin-top: 1.25rem; }
@@ -223,7 +255,7 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 .historico ul li::after { content: ""; position: absolute; left: calc(4.2rem - 5px); top: .8rem; width: 11px; height: 11px; border: 2px solid var(--papel); border-radius: 50%; background: var(--borda); }
 .historico .marca-atendimento::after { background: var(--acao); }
 .historico .marca-velorio::after { background: var(--vela); }
-.historico .marca-documento::after { background: var(--certo); }
+.historico :is(.marca-documento, .marca-arquivo)::after { background: var(--certo); }
 .historico time { color: var(--fraca); }
 
 /* Equipe */
@@ -286,7 +318,7 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 @keyframes abrir-abaixo { from { inset: 0 0 calc(100% - 13rem); } }
 @keyframes revelar { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(150vmax at var(--x) var(--y)); } }
 
-.lista tbody tr, .detalhe section, .agenda > li, .ficha, .salas, .historico > li, .equipe { animation: surgir .35s ease-out backwards; }
+.lista tbody tr, .detalhe section, .agenda > li, .ficha, .salas, .historico > li, .equipe, .total { animation: surgir .35s ease-out backwards; }
 :is(.lista tbody tr, .agenda > li, .detalhe section):nth-child(2) { animation-delay: 40ms; }
 :is(.lista tbody tr, .agenda > li, .detalhe section):nth-child(3) { animation-delay: 80ms; }
 :is(.lista tbody tr, .agenda > li):nth-child(4) { animation-delay: 120ms; }
@@ -301,9 +333,22 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 }
 
 @media (max-width: 60rem) {
+  .topo nav { gap: 1rem; }
+  .topo-dentro { column-gap: 1.25rem; }
   .conta span { display: none; }
   .detalhe { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .agenda section { grid-template-columns: minmax(0, 1fr); }
+
+  /* A tabela vira uma lista de fichas quando as colunas já não cabem. */
+  .lista, .lista tbody, .lista tr, .lista tbody th, .lista td { display: block; width: auto; }
+  .lista thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lista tbody tr { padding: .875rem 1rem; border-bottom: 1px solid var(--linha); }
+  .lista tbody tr:last-child { border-bottom: 0; }
+  .lista tbody :is(th, td), .lista :is(th, td):first-child { padding: .125rem 0; border: 0; }
+  .lista tbody th { font-size: 1.125rem; }
+  .lista td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); }
+  .lista td::before { content: attr(data-rotulo); color: var(--fraca); }
+  .lista .valor { text-align: left; }
 }
 
 @media (max-width: 45rem) {
@@ -313,20 +358,13 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
   .conta { gap: .25rem; }
   .ficha, .detalhe section, .salas { padding: 1.125rem 1rem; }
   .agenda > li, .historico > li, .equipe li { padding-inline: 1rem; }
-  .topo nav { gap: 1rem; overflow-x: auto; }
+  .topo nav { overflow-x: auto; }
+  .salas.precos li form, .salas.precos > form { grid-template-columns: minmax(0, 1fr) auto; }
+  .precos li strong, .precos > form .campo:first-child { grid-column: 1 / -1; }
   .topo nav { order: 1; width: 100%; }
   .pagina { padding: 1.25rem 1rem 3rem; }
   .nome { font-size: 1.875rem; }
   .filtros { gap: 0 1.25rem; }
-
-  .lista, .lista tbody, .lista tr, .lista tbody th, .lista td { display: block; width: auto; }
-  .lista thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .lista tbody tr { padding: .875rem 1rem; border-bottom: 1px solid var(--linha); }
-  .lista tbody tr:last-child { border-bottom: 0; }
-  .lista tbody :is(th, td), .lista :is(th, td):first-child { padding: .125rem 0; border: 0; }
-  .lista tbody th { font-size: 1.125rem; }
-  .lista td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); }
-  .lista td::before { content: attr(data-rotulo); color: var(--fraca); }
 
   .detalhe dl > div { grid-template-columns: 7rem minmax(0, 1fr); }
   .lateral dl > div { grid-template-columns: 4rem minmax(0, 1fr); }

@@ -3,9 +3,10 @@ import { Link, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api.js'
 import { Alerta, Campo, Carregando, Falha } from '../componentes.jsx'
 import { diaCurto, diaLocal, segundaFeira, semanaLonga, somarDias, trechoNoDia } from '../formato.js'
-import { useBusca, useEnvio } from '../ganchos.js'
+import { useBusca, useEnvio, useSessao } from '../ganchos.js'
 
 export default function Agenda() {
+  const dono = useSessao().usuario.papel === 'dono'
   const [parametros] = useSearchParams()
   const pedida = new Date(`${parametros.get('semana')}T00:00`)
   const inicio = segundaFeira(isNaN(pedida) ? new Date() : pedida)
@@ -29,6 +30,7 @@ export default function Agenda() {
       <p className="intervalo" aria-live="polite">
         {diaCurto(inicio)} a {diaCurto(somarDias(inicio, 6))} de {somarDias(inicio, 6).getFullYear()}
       </p>
+      {!dono && <p className="dica">Aqui aparecem os velórios dos seus atendimentos. Ao marcar um novo, o sistema confere se a sala está livre.</p>}
       {erro ? <Falha erro={erro} aoTentar={recarregar} />
         : !dados ? <Carregando />
         : (

@@ -9,13 +9,15 @@ export class ErroApi extends Error {
   }
 }
 
-export async function api(caminho, { metodo = 'GET', corpo, signal } = {}) {
+export async function api(caminho, { metodo = 'GET', corpo, arquivo, signal } = {}) {
   let resposta
   try {
     resposta = await fetch(`/api${caminho}`, {
       method: metodo,
-      headers: corpo ? { 'Content-Type': 'application/json' } : undefined,
-      body: corpo ? JSON.stringify(corpo) : undefined,
+      // O nome do arquivo vai em cabeçalho porque endereços ficam em registros de acesso.
+      headers: arquivo ? { 'Content-Type': 'application/octet-stream', 'X-Nome-Arquivo': encodeURIComponent(arquivo.name) }
+        : corpo ? { 'Content-Type': 'application/json' } : undefined,
+      body: arquivo ?? (corpo ? JSON.stringify(corpo) : undefined),
       signal,
     })
   } catch (erro) {

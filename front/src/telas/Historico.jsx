@@ -1,26 +1,19 @@
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api.js'
-import { Alerta, Carregando, Falha } from '../componentes.jsx'
+import { Alerta, Carregando, Falha, FiltroPessoa } from '../componentes.jsx'
 import { descreverAcao, dia, diaLocal, hora, semanaLonga } from '../formato.js'
 import { useBusca, useEnvio } from '../ganchos.js'
 
 export default function Historico() {
   const [parametros, setParametros] = useSearchParams()
   const pessoa = parametros.get('pessoa') ?? ''
-  const equipe = useBusca('/usuarios')
 
   return (
     <>
       <title>Histórico</title>
       <div className="cabecalho">
         <h1>Histórico</h1>
-        <label className="filtro-pessoa">
-          Mostrar{' '}
-          <select value={pessoa} onChange={(e) => setParametros(e.target.value ? { pessoa: e.target.value } : {})}>
-            <option value="">Toda a equipe</option>
-            {equipe.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}{!u.ativo && ' (desativado)'}</option>)}
-          </select>
-        </label>
+        <FiltroPessoa valor={pessoa} aoMudar={(id) => setParametros(id ? { pessoa: id } : {})} />
       </div>
       <p className="dica">Tudo o que a equipe fez desde a criação da conta, do mais recente ao mais antigo. Nada pode ser apagado pelo sistema.</p>
       {/* A key descarta a lista ao trocar de pessoa, inclusive uma página que ainda esteja chegando. */}

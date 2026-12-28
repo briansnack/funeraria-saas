@@ -10,6 +10,7 @@ import Detalhe from './telas/Detalhe.jsx'
 import Agenda from './telas/Agenda.jsx'
 import Equipe from './telas/Equipe.jsx'
 import Historico from './telas/Historico.jsx'
+import Valores from './telas/Valores.jsx'
 
 export default function App() {
   // usuario: undefined enquanto não se sabe, null sem sessão.
@@ -52,6 +53,7 @@ export default function App() {
           {/* Só evita mostrar uma tela sem dados: quem nega o acesso é a API. */}
           {sessao.usuario?.papel === 'dono' && (
             <>
+              <Route path="/valores" element={<Valores />} />
               <Route path="/historico" element={<Historico />} />
               <Route path="/equipe" element={<Equipe />} />
             </>
@@ -104,12 +106,13 @@ function Protegida() {
       <a className="pular" href="#conteudo">Ir para o conteúdo</a>
       <header className="topo">
         <div className="topo-dentro">
-          <strong className="empresa">{usuario.funeraria.nome}</strong>
+          <Link className="empresa" to="/atendimentos" title="Ir para o início">{usuario.funeraria.nome}</Link>
           <nav aria-label="Principal">
             <NavLink to="/atendimentos">Atendimentos</NavLink>
             <NavLink to="/agenda">Agenda</NavLink>
             {usuario.papel === 'dono' && (
               <>
+                <NavLink to="/valores">Valores</NavLink>
                 <NavLink to="/historico">Histórico</NavLink>
                 <NavLink to="/equipe">Equipe</NavLink>
               </>
