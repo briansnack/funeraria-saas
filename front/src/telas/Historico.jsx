@@ -15,7 +15,7 @@ export default function Historico() {
         <h1>Histórico</h1>
         <FiltroPessoa valor={pessoa} aoMudar={(id) => setParametros(id ? { pessoa: id } : {})} />
       </div>
-      <p className="dica">Tudo o que a equipe fez desde a criação da conta, do mais recente ao mais antigo. Nada pode ser apagado pelo sistema.</p>
+      <p className="dica">O que a equipe registrou, marcou, enviou ou alterou, do mais recente ao mais antigo. Nada pode ser apagado pelo sistema.</p>
       {/* A key descarta a lista ao trocar de pessoa, inclusive uma página que ainda esteja chegando. */}
       <Registros key={pessoa} filtro={pessoa && { usuarioId: pessoa }} />
     </>

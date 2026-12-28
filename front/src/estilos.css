@@ -177,7 +177,7 @@ legend + * { clear: both; }
 .detalhe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 25rem); gap: 1.5rem; margin-top: 1.75rem; }
 .detalhe section { margin-bottom: 1.5rem; padding: 1.25rem 1.5rem; }
 .detalhe h2 { padding-bottom: .5rem; border-bottom: 2px solid var(--vela); }
-.detalhe dl > div:last-child, .documentos li:last-child label { border-bottom: 0; }
+.detalhe dl > div:last-child, .documentos li:last-child { border-bottom: 0; }
 .detalhe dl > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0 1rem; padding: .625rem 0; border-bottom: 1px solid var(--linha); }
 .detalhe dt { color: var(--fraca); }
 .detalhe dd { white-space: pre-wrap; }
@@ -191,9 +191,10 @@ progress { display: block; width: 100%; height: .5rem; border: 0; border-radius:
 progress::-webkit-progress-bar { background: var(--neutro-fundo); }
 progress::-webkit-progress-value { border-radius: 99px; background: var(--vela); transition: inline-size .4s ease-out; }
 progress::-moz-progress-bar { border-radius: 99px; background: var(--vela); }
-.documentos label { display: flex; align-items: center; gap: .75rem; min-height: 2.875rem; padding: .375rem 0; border-bottom: 1px solid var(--linha); cursor: pointer; }
-.documentos label:hover { background: var(--realce); }
-.documentos input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--acao); }
+.documentos li { padding-bottom: .75rem; border-bottom: 1px solid var(--linha); }
+.documentos li > label { display: flex; align-items: center; gap: .75rem; min-height: 2.875rem; padding: .375rem 0; cursor: pointer; }
+.documentos li > label:hover { background: var(--realce); }
+.documentos li > label input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--acao); }
 .pendente { margin-left: auto; white-space: nowrap; color: var(--pendente); }
 
 dialog { width: min(30rem, calc(100% - 2rem)); padding: 1.5rem; border: 1px solid var(--linha); border-radius: var(--canto); background: var(--papel); color: inherit; box-shadow: var(--sombra); animation: surgir .25s ease-out; }
@@ -222,11 +223,9 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 
 .lateral .par { grid-template-columns: minmax(0, 1fr); }
 
-/* Arquivos */
-.arquivos li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 0; border-bottom: 1px solid var(--linha); }
-.arquivos p { color: var(--fraca); font-size: .9375rem; }
-.arquivos .botao { flex: none; }
-.enviar { position: relative; margin-top: 1rem; }
+/* Arquivo de cada documento, alinhado com o nome dele */
+.do-documento { display: flex; flex-wrap: wrap; gap: .5rem; padding-left: 2rem; }
+.enviar { position: relative; cursor: pointer; }
 /* O campo cobre o botão inteiro: clique, teclado e soltar o arquivo em cima funcionam sem script. */
 .enviar input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .enviar:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; }
@@ -239,7 +238,7 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 .filtros-valores :is(select, input) { font-weight: 400; }
 .total { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-bottom: 1.25rem; padding: 1.25rem 1.5rem; border: 1px solid var(--linha); border-left: 4px solid var(--vela); border-radius: var(--canto); background: var(--papel); box-shadow: var(--sombra); }
 .total strong { font-size: 2rem; line-height: 1.2; }
-.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.25rem; margin-bottom: 1.25rem; }
+.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1.25rem; margin-bottom: 1.25rem; }
 .grafico { margin: 0; padding: 1.25rem 1.5rem; border: 1px solid var(--linha); border-radius: var(--canto); background: var(--papel); box-shadow: var(--sombra); }
 .grafico figcaption { margin-bottom: .5rem; font-weight: 600; }
 .grafico > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1.5rem; }

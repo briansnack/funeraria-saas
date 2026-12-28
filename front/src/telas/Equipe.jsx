@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api.js'
 import { Alerta, Campo, Carregando, Confirmacao, Falha } from '../componentes.jsx'
-import { dia } from '../formato.js'
+import { dia, reais } from '../formato.js'
 import { useBusca, useEnvio } from '../ganchos.js'
 
 export default function Equipe() {
@@ -48,6 +48,10 @@ function Pessoa({ u, aoMudar, avisar }) {
         <strong>{u.nome}</strong>
         <span className={`papel ${u.ativo ? `papel-${u.papel}` : ''}`}>{!u.ativo ? 'Desativado' : u.papel === 'dono' ? 'Dono' : 'Funcionário'}</span>
         <p className="fraco">{u.email} · desde {dia(u.criadoEm)}</p>
+        <p>
+          Vendeu <Link to={`/valores?funcionario=${u.id}`}><strong>{reais(u.vendidoCentavos)}</strong></Link>
+          {' '}em {u.vendas} {u.vendas === 1 ? 'atendimento' : 'atendimentos'}
+        </p>
       </div>
       <div className="acoes">
         <Link className="botao" to={`/historico?pessoa=${u.id}`} aria-label={`Ver histórico de ${u.nome}`}>Ver histórico</Link>

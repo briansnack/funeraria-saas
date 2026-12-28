@@ -4,7 +4,7 @@ import { api } from '../api.js'
 import { Alerta, Carregando, Confirmacao, Falha } from '../componentes.jsx'
 import { PAGAMENTO, STATUS, dataPura, dia, diaHora, hora, mascaraCpf, mascaraTelefone, periodo, reais } from '../formato.js'
 import { useBusca, useEnvio } from '../ganchos.js'
-import Arquivos from './Arquivos.jsx'
+import Documentos from './Documentos.jsx'
 import Velorio from './Velorio.jsx'
 
 export default function Detalhe() {
@@ -57,8 +57,7 @@ function Atendimento({ a, mudar, avisar }) {
         </div>
         <div className="lateral">
           <Velorio a={a} mudar={mudar} avisar={avisar} />
-          <Documentos a={a} mudar={mudar} />
-          <Arquivos a={a} mudar={mudar} />
+          <Documentos a={a} mudar={mudar} avisar={avisar} />
         </div>
       </div>
     </article>
@@ -128,49 +127,5 @@ function Situacao({ a, mudar, avisar }) {
         </Confirmacao>
       )}
     </>
-  )
-}
-
-function Documentos({ a, mudar }) {
-  const [salvando, setSalvando] = useState([])
-  const [erro, setErro] = useState(null)
-  const entregues = a.documentos.filter((d) => d.entregue).length
-
-  const marcar = (id, entregue) =>
-    mudar((atual) => ({ ...atual, documentos: atual.documentos.map((d) => (d.id === id ? { ...d, entregue } : d)) }))
-
-  async function alternar(doc) {
-    // Um pedido por vez em cada documento, senão as respostas podem chegar trocadas.
-    if (salvando.includes(doc.id)) return
-    setSalvando((s) => [...s, doc.id])
-    setErro(null)
-    marcar(doc.id, !doc.entregue)
-    try {
-      await api(`/atendimentos/${a.id}/documentos/${doc.id}`, { metodo: 'PATCH', corpo: { entregue: !doc.entregue } })
-    } catch (e) {
-      marcar(doc.id, doc.entregue)
-      setErro(e)
-    } finally {
-      setSalvando((s) => s.filter((id) => id !== doc.id))
-    }
-  }
-
-  return (
-    <section>
-      <h2>Documentos <span className="contagem">{entregues} de {a.documentos.length} entregues</span></h2>
-      <progress value={entregues} max={a.documentos.length} aria-hidden="true" />
-      <Alerta erro={erro} />
-      <ul className="documentos">
-        {a.documentos.map((d) => (
-          <li key={d.id}>
-            <label>
-              <input type="checkbox" checked={d.entregue} onChange={() => alternar(d)} />
-              <span>{d.nome}</span>
-              {!d.entregue && <span className="pendente">Pendente</span>}
-            </label>
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
