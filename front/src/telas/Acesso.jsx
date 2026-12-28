@@ -20,8 +20,8 @@ const Portal = () => (
   <svg className="portal" viewBox="0 0 400 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <defs>
       <radialGradient id="luz">
-        <stop offset="0" stopColor="#f3c67f" stopOpacity=".6" />
-        <stop offset="1" stopColor="#f3c67f" stopOpacity="0" />
+        <stop offset="0" stopOpacity=".6" />
+        <stop offset="1" stopOpacity="0" />
       </radialGradient>
     </defs>
     <ellipse className="luz" cx="200" cy="300" rx="190" ry="250" fill="url(#luz)" />
