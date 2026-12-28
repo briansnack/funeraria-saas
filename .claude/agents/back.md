@@ -18,7 +18,9 @@ Regras que não podem ser quebradas:
 8. Senhas, tokens, chaves, CPF e telefone nunca aparecem em log ou em mensagem de erro. Única exceção: o código de recuperação no terminal, em desenvolvimento e sem e-mail configurado. Erro interno responde de forma genérica.
 9. Segredos só em `.env`, que não vai para o Git. Sem chave válida, a API não inicia.
 10. Equipe e histórico são só do dono, com o papel lido da sessão no banco (`exigirDono`).
-11. Rota nova exige teste de: sem login, entrada inválida e acesso aos dados de outra empresa.
+11. Funcionário só alcança os próprios atendimentos. Quem garante é o RLS: toda consulta passa por `emTransacao(pool, sessao, ...)`.
+12. Arquivo enviado: tipo conferido pelos bytes, conteúdo cifrado e leitura registrada na auditoria.
+13. Rota nova exige teste de: sem login, entrada inválida e acesso aos dados de outra empresa.
 
 Antes de concluir, rode os testes e `npm audit`, e relate o resultado real, inclusive o que falhou ou não foi verificado.
 - Comente o código em português: explique o porquê das regras de negócio e das decisões de segurança, não o óbvio de cada linha.

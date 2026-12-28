@@ -1,6 +1,6 @@
 # Funerária SaaS
 
-Sistema de gestão para funerárias: atendimentos, checklist de documentos e agenda de velórios. Várias funerárias usam o mesmo sistema, cada uma enxergando só os próprios dados.
+Sistema de gestão para funerárias: atendimentos, checklist de documentos, arquivos, agenda de velórios e valores. Várias funerárias usam o mesmo sistema, cada uma enxergando só os próprios dados.
 
 Projeto de estudo e portfólio. Todos os dados de exemplo são fictícios.
 
@@ -13,17 +13,22 @@ Projeto de estudo e portfólio. Todos os dados de exemplo são fictícios.
 ## Funcionalidades
 
 - Cadastro da funerária, login e recuperação de senha por código enviado ao e-mail
-- Dois papéis: o dono gerencia a equipe e vê o histórico completo; o funcionário cuida dos atendimentos
+- Dois papéis: o dono vê tudo, gerencia a equipe e acompanha histórico e valores; o funcionário vê só os atendimentos que registrou
 - Histórico de tudo o que cada pessoa fez, com filtro por pessoa
 - Atendimentos com dados do falecido, do responsável e do sepultamento
+- Arquivos em cada atendimento (PDF ou imagem, até 10 MB), visíveis para quem registrou e para o dono
+- Preço padrão por serviço, com o valor guardado em cada atendimento
+- Página de valores do dono, com filtro por categoria, dia, mês e forma de pagamento
 - Checklist de documentos criado junto com cada atendimento
-- Agenda semanal de velórios por sala, sem conflito de horário
+- Agenda semanal de velórios por sala, com conferência de disponibilidade ao preencher e sem conflito de horário
 - Cancelamento que libera a sala automaticamente
 - Modo claro e escuro, com a escolha guardada no navegador
 
 ## Segurança
 
 - **Isolamento entre empresas:** Row Level Security no PostgreSQL. A API usa um papel sem poder sobre as tabelas e se recusa a iniciar com um papel que ignore o isolamento.
+- **Isolamento entre funcionários:** também por Row Level Security. A conferência de horários mostra que a sala está ocupada, sem dizer por qual atendimento.
+- **Arquivos:** cifrados com AES-256-GCM antes de ir para o banco, com o tipo conferido pelo conteúdo, não pelo nome.
 - **Dados pessoais:** CPF e telefone cifrados com AES-256-GCM, com cada valor preso à empresa, ao registro e ao campo. Nomes, local e observações não são cifrados.
 - **Senhas:** hash scrypt com sal aleatório.
 - **Sessão:** cookie `HttpOnly` e `SameSite=Strict`; o banco guarda só o hash do token.
