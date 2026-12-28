@@ -23,6 +23,8 @@ const LOCAIS = ['Cemitério Municipal', 'Cemitério da Saudade', 'Cemitério Par
 const OBSERVACOES = [null, null, 'Família pediu flores brancas.', 'Aguardar parentes que vêm de outra cidade.',
   'Cerimônia religiosa uma hora antes do sepultamento.', 'Família prefere contato por mensagem.'];
 
+const PAGAMENTOS = ['pix', 'pix', 'cartao', 'boleto', null];
+
 const HORA = 3_600_000;
 const sortear = (lista) => lista[randomInt(lista.length)];
 const emHoras = (data, minimo, maximo) => new Date(+data + (minimo * 60 + randomInt((maximo - minimo) * 60)) * 60_000);
@@ -63,6 +65,9 @@ async function criar(cliente, cifra) {
   const saida = new Date(+agora - 20 * 24 * HORA);
   registrar(pessoas[0].id, 'desativar', 'usuario', pessoas[4].id, saida);
 
+  // Criados por um gatilho junto com a funerária.
+  const { rows: servicos } = await cliente.query('select id from servicos where funeraria_id = $1', [funerariaId]);
+
   const salas = [];
   for (const [i, nomeSala] of SALAS.entries()) {
     const { rows } = await cliente.query('insert into salas (funeraria_id, nome) values ($1, $2) returning id', [funerariaId, nomeSala]);
@@ -97,11 +102,11 @@ async function criar(cliente, cifra) {
 
     await cliente.query(`
       insert into atendimentos (id, funeraria_id, falecido_nome, falecido_cpf_cifrado, data_obito, responsavel_nome,
-        responsavel_cpf_cifrado, responsavel_telefone_cifrado, local_sepultamento, sepultamento_em, observacoes, status, criado_em, atualizado_em)
-      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)`,
+        responsavel_cpf_cifrado, responsavel_telefone_cifrado, local_sepultamento, sepultamento_em, observacoes, status, criado_em, atualizado_em, criado_por, servico_id, forma_pagamento)
+      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15, $16)`,
     [id, funerariaId, nome(), cifrar(cpf(), 'falecidoCpf'), new Date(+criado - 3 * HORA).toLocaleDateString('en-CA'), nome(),
       cifrar(cpf(), 'responsavelCpf'), cifrar(`119${String(randomInt(1e8)).padStart(8, '0')}`, 'responsavelTelefone'),
-      sortear(LOCAIS), new Date(+termina + HORA), sortear(OBSERVACOES), status, criado]);
+      sortear(LOCAIS), new Date(+termina + HORA), sortear(OBSERVACOES), status, criado, quem, sortear(servicos).id, sortear(PAGAMENTOS)]);
     atendimentos++;
     registrar(quem, 'criar', 'atendimento', id, criado);
     registrar(quem, 'agendar', 'velorio', id, emHoras(criado, 0, 1));
@@ -136,6 +141,20 @@ async function criar(cliente, cifra) {
   return { atendimentos, velorios, registros: registros.length };
 }
 
+// Demonstração criada antes de existirem serviços e pagamento: sorteia os dois onde faltam.
+async function completar(cliente, funerariaId) {
+  const { rows: servicos } = await cliente.query('select id from servicos where funeraria_id = $1', [funerariaId]);
+  const { rows } = await cliente.query('select id from atendimentos where funeraria_id = $1 and servico_id is null', [funerariaId]);
+  // Sem o gatilho, para a data da última alteração não virar hoje.
+  await cliente.query('alter table atendimentos disable trigger marcar_atualizacao');
+  for (const { id } of rows) {
+    await cliente.query('update atendimentos set servico_id = $2, forma_pagamento = $3 where id = $1',
+      [id, sortear(servicos).id, sortear(PAGAMENTOS)]);
+  }
+  await cliente.query('alter table atendimentos enable trigger marcar_atualizacao');
+  return rows.length;
+}
+
 async function executar() {
   // Contas de senha conhecida não podem existir em um servidor real.
   if (process.env.NODE_ENV !== 'development') throw new Error('Só roda com NODE_ENV=development.');
@@ -145,11 +164,14 @@ async function executar() {
   const cliente = new pg.Client({ connectionTimeoutMillis: 5000 });
   await cliente.connect();
   try {
-    if ((await cliente.query('select 1 from usuarios where email = $1', [EQUIPE[0][1]])).rowCount) {
-      console.log('A funerária de demonstração já existe. Nada foi alterado.');
+    const { rows: [existente] } = await cliente.query('select funeraria_id from usuarios where email = $1', [EQUIPE[0][1]]);
+    await cliente.query('begin');
+    if (existente) {
+      const completados = await completar(cliente, existente.funeraria_id);
+      await cliente.query('commit');
+      console.log(`A funerária de demonstração já existe. Atendimentos que ganharam serviço e pagamento: ${completados}.`);
       return;
     }
-    await cliente.query('begin');
     const total = await criar(cliente, criarCifra(chave));
     await cliente.query('commit');
     console.log(`Criados: ${EQUIPE.length} usuários, ${total.atendimentos} atendimentos, ${total.velorios} velórios e ${total.registros} registros no histórico.`);
