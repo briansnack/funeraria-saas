@@ -17,6 +17,7 @@ Projeto de estudo e portfólio. Todos os dados de exemplo são fictícios.
 - Equipe com o valor vendido por cada pessoa
 - Histórico do que cada pessoa registrou, marcou ou alterou, com filtro por pessoa
 - Atendimentos com dados do falecido, do responsável e do sepultamento
+- Lista de atendimentos com filtro por data do registro, situação e, para o dono, por pessoa
 - Envio, consulta e troca do arquivo de cada documento (PDF ou imagem, até 10 MB), visível para quem registrou e para o dono
 - Preço padrão por serviço, com o valor guardado em cada atendimento
 - Página de valores do dono, com gráficos clicáveis por pagamento, serviço e funcionário, e filtro por categoria, dia, mês e forma de pagamento

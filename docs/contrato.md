@@ -70,7 +70,7 @@ Códigos: 400 `validacao` ou `codigo_invalido`, 401 `nao_autenticado` ou `creden
 | POST /servicos (dono) | nome, valorCentavos | 201 Servico |
 | PATCH /servicos/:id (dono) | valorCentavos | Servico; não muda atendimentos já registrados |
 | GET /valores (dono) | ?servicoId&formaPagamento&usuarioId&inicio&fim | `{ quantidade, totalCentavos, grupos: { servicoId, usuarioId, formaPagamento, quantidade, valorCentavos }[], itens: Valor[] }`, sem cancelados; total e grupos cobrem o filtro inteiro e a lista vai até 200. `formaPagamento` aceita também `indefinido` |
-| GET /atendimentos | ?status&usuarioId | Resumo[], mais recentes primeiro, até 200 |
+| GET /atendimentos | ?status&usuarioId&inicio&fim (data do registro) | Resumo[], mais recentes primeiro, até 200 |
 | POST /atendimentos | DadosAtendimento e velorio (salaId, inicio, fim) | 201 Atendimento |
 | GET /atendimentos/:id | | Atendimento |
 | PUT /atendimentos/:id | DadosAtendimento e status | Atendimento |
