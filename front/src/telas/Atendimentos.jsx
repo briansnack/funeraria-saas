@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router'
 import { Carregando, Falha, FiltroPessoa, Status } from '../componentes.jsx'
-import { STATUS, dataPura, dia, reais } from '../formato.js'
+import { STATUS, dataPura, dia, inicioDoDia, reais } from '../formato.js'
 import { useBusca, useSessao } from '../ganchos.js'
 
 // Só os filtros preenchidos vão para o endereço.
@@ -11,7 +11,14 @@ export default function Atendimentos() {
   const [parametros, setParametros] = useSearchParams()
   const pessoa = parametros.get('pessoa') ?? ''
   const status = Object.hasOwn(STATUS, parametros.get('status') ?? '') ? parametros.get('status') : ''
-  const { dados, erro, recarregar } = useBusca(`/atendimentos?${filtros({ status, usuarioId: pessoa })}`)
+  const de = parametros.get('de') ?? ''
+  const ate = parametros.get('ate') ?? ''
+  const atual = { status, pessoa, de, ate }
+  const { dados, erro, recarregar } = useBusca(`/atendimentos?${filtros({
+    status, usuarioId: pessoa, inicio: inicioDoDia(de), fim: inicioDoDia(ate, 1), // O dia final entra inteiro.
+  })}`)
+  // replace: digitar uma data não enche o botão de voltar do navegador.
+  const filtrar = (novo) => setParametros(filtros({ ...atual, ...novo }), { replace: true })
 
   return (
     <>
@@ -22,17 +29,22 @@ export default function Atendimentos() {
       </div>
       <nav className="filtros" aria-label="Filtrar por situação">
         {[['', 'Todos'], ...Object.entries(STATUS)].map(([valor, nome]) => (
-          <Link key={valor} to={`/atendimentos?${filtros({ status: valor, pessoa })}`} aria-current={valor === status ? 'true' : undefined}>
+          <Link key={valor} to={`/atendimentos?${filtros({ ...atual, status: valor })}`} aria-current={valor === status ? 'true' : undefined}>
             {nome}
           </Link>
         ))}
       </nav>
-      {dono && <FiltroPessoa valor={pessoa} aoMudar={(id) => setParametros(filtros({ status, pessoa: id }))} />}
+      <div className="filtros-valores" role="group" aria-label="Filtrar por registro">
+        {dono && <FiltroPessoa valor={pessoa} aoMudar={(id) => filtrar({ pessoa: id })} />}
+        <label className="filtro">Registrado de<input type="date" value={de} max={ate || undefined} onChange={(e) => filtrar({ de: e.target.value })} /></label>
+        <label className="filtro">Até<input type="date" value={ate} min={de || undefined} onChange={(e) => filtrar({ ate: e.target.value })} /></label>
+        {(de || ate) && <button type="button" className="botao" onClick={() => filtrar({ de: '', ate: '' })}>Limpar datas</button>}
+      </div>
       {erro ? <Falha erro={erro} aoTentar={recarregar} />
         : !dados ? <Carregando />
         : dados.length === 0 ? (
           <p className="vazio">
-            {pessoa ? 'Nenhum atendimento desta pessoa com esse filtro.' : status ? `Nenhum atendimento com a situação “${STATUS[status]}”.` : 'Nenhum atendimento registrado. Use “Novo atendimento” para registrar o primeiro.'}
+            {de && ate && de > ate ? 'A data final é anterior à inicial. Confira as datas.' : de || ate ? 'Nenhum atendimento registrado nessas datas com esse filtro.' : pessoa ? 'Nenhum atendimento desta pessoa com esse filtro.' : status ? `Nenhum atendimento com a situação “${STATUS[status]}”.` : 'Nenhum atendimento registrado. Use “Novo atendimento” para registrar o primeiro.'}
           </p>
         ) : <Tabela itens={dados} dono={dono} />}
     </>

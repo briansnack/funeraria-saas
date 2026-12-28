@@ -106,6 +106,13 @@ export const periodo = (inicio, fim) =>
 export const somarDias = (data, n) => new Date(data.getFullYear(), data.getMonth(), data.getDate() + n)
 export const segundaFeira = (data) => somarDias(data, -((data.getDay() + 6) % 7))
 
+// Dia escolhido no campo de data (AAAA-MM-DD) vira o instante em que ele começa, no fuso de quem usa.
+// Ano ainda pela metade (0002, enquanto se digita) não conta como data.
+export function inicioDoDia(texto, mais = 0) {
+  const data = new Date(`${texto}T00:00`)
+  return data.getFullYear() >= 1900 && data.getFullYear() < 2200 ? somarDias(data, mais).toISOString() : ''
+}
+
 // Velório costuma atravessar a madrugada: ele aparece em cada dia que ocupa,
 // e a ponta que cai em outro dia leva o dia da semana junto.
 export function trechoNoDia({ inicio, fim }, data) {
