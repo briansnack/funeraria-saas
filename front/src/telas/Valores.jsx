@@ -28,6 +28,9 @@ export default function Valores() {
   const consulta = Object.entries({ servicoId: f.servico, formaPagamento: f.pagamento, ...intervalo(f) }).filter(([, valor]) => valor)
   const { dados, erro, recarregar } = useBusca(`/valores?${new URLSearchParams(consulta)}`)
 
+  // A tabela de preços é da visão geral: com qualquer filtro, a tela mostra só o resultado.
+  const filtrado = Object.values(f).some(Boolean)
+
   // Dia e mês são alternativas: escolher um limpa o outro.
   function filtrar(nome, valor) {
     const novo = { ...f, ...(nome === 'dia' && { mes: '' }), ...(nome === 'mes' && { dia: '' }), [nome]: valor }
@@ -41,7 +44,7 @@ export default function Valores() {
       <title>Valores</title>
       <div className="cabecalho">
         <h1>Valores</h1>
-        <a className="botao" href="#precos">Mudar preços padrão</a>
+        {!filtrado && <a className="botao" href="#precos">Mudar preços padrão</a>}
       </div>
       <div className="filtros-valores" role="group" aria-label="Filtros">
         <label className="filtro">Categoria
@@ -64,12 +67,12 @@ export default function Valores() {
             <option value="indefinido">A definir</option>
           </select>
         </label>
-        {Object.values(f).some(Boolean) && (
+        {filtrado && (
           <button type="button" className="botao" onClick={() => setParametros({}, { replace: true })}>Limpar filtros</button>
         )}
       </div>
       {erro ? <Falha erro={erro} aoTentar={recarregar} /> : !dados ? <Carregando /> : <Resultado dados={dados} servicos={servicos.dados} />}
-      <Precos {...servicos} />
+      {!filtrado && <Precos {...servicos} />}
     </>
   )
 }
