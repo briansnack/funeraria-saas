@@ -19,7 +19,7 @@ declare
   t text; n int; caso record; obtido text;
   novo text := 'insert into atendimentos (funeraria_id, falecido_nome, data_obito, responsavel_nome, responsavel_cpf_cifrado, responsavel_telefone_cifrado, criado_por)
                 values ($1, ''Falecido Fictício'', ''2026-01-01'', ''Responsável Fictício'', ''x'', ''x'', nullif(current_setting(''app.usuario_id'', true), '''')::uuid) returning id';
-  arquivo text := 'insert into arquivos (id, funeraria_id, atendimento_id, nome, tipo, tamanho, conteudo, enviado_por) values (gen_random_uuid(), %L, %L, ''x.pdf'', ''application/pdf'', 1, ''x'', %L)';
+  arquivo text := 'insert into arquivos (id, funeraria_id, atendimento_id, documento_id, nome, tipo, tamanho, conteudo, enviado_por) values (gen_random_uuid(), %1$L, %2$L, (select id from documentos where atendimento_id = %2$L order by nome limit 1), ''x.pdf'', ''application/pdf'', 1, ''x'', %3$L)';
   servico uuid; servico_b uuid; f1 uuid;
   velorio text := 'insert into velorios (funeraria_id, atendimento_id, sala_id, inicio, fim) values (%L, %L, %L, %L, %L)';
 begin
@@ -110,6 +110,11 @@ begin
 
   -- Funcionário vê só os próprios atendimentos e o que pertence a eles
   execute format(arquivo, a, a1, usuario_a);
+  begin
+    execute replace(format(arquivo, a, a1, usuario_a), format('where atendimento_id = %L', a1), format('where atendimento_id = %L', a2));
+    assert false, 'arquivo ligado a documento de outro atendimento';
+  exception when foreign_key_violation then null;
+  end;
   perform set_config('app.usuario_id', funcionario::text, true);
   foreach obtido in array array['', 'funcionario'] loop
     perform set_config('app.papel', obtido, true);
