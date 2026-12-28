@@ -63,7 +63,17 @@ main:focus { outline: none; }
 /* Topo */
 .pular { position: absolute; left: -999px; z-index: 3; padding: .75rem 1rem; background: var(--papel); }
 .pular:focus { left: .5rem; top: .5rem; }
-.topo { position: sticky; top: 0; z-index: 2; background: var(--escuro); color: #fff; box-shadow: var(--sombra); }
+.topo { position: sticky; top: 0; z-index: 2; overflow: hidden; background: var(--escuro); color: #fff; box-shadow: var(--sombra); }
+/* Luz de vela que passeia devagar por trás do menu e um brilho que corre pela borda de baixo. */
+.topo::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 -30%;
+  background: radial-gradient(28rem 7rem at 32% 100%, rgb(235 185 109 / .3), transparent), radial-gradient(34rem 8rem at 68% 0, rgb(104 186 190 / .26), transparent);
+  animation: passear 16s ease-in-out infinite alternate;
+}
+.topo::after {
+  content: ""; position: absolute; z-index: -1; bottom: 0; left: 0; width: 40%; height: 2px;
+  background: linear-gradient(90deg, transparent, #ebb96d 70%, #ffe9c4 92%, transparent); translate: -100%; animation: correr 9s ease-in-out infinite;
+}
 .topo :focus-visible { outline-color: #fff; outline-offset: -3px; }
 .topo-dentro { display: flex; align-items: center; gap: 0 2rem; max-width: 76rem; margin: auto; padding: 0 1.5rem; }
 .empresa { display: flex; align-items: center; gap: .625rem; padding: .375rem 0; color: #fff; font-weight: 600; text-decoration: none; }
@@ -85,6 +95,14 @@ main:focus { outline: none; }
 .pagina > .voltar:hover { border-color: var(--acao); color: var(--acao); }
 .voltar svg { transition: translate .2s; }
 .voltar:hover svg { translate: -3px; }
+
+/* Fundo do sistema: fica atrás de tudo e não recebe cliques. */
+.fundo { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.fundo svg { position: absolute; width: 100%; height: 100%; fill: none; stroke: light-dark(rgb(185 119 42 / .3), rgb(235 185 109 / .22)); stroke-width: 1.5; }
+.clarao { position: absolute; left: 0; bottom: -45vh; width: 100%; height: 100vh; background: radial-gradient(closest-side, color-mix(in srgb, var(--vela) 20%, transparent), transparent); animation: passear 24s ease-in-out infinite alternate; }
+.frio { top: -35vh; bottom: auto; left: 35%; background: radial-gradient(closest-side, color-mix(in srgb, var(--acao) 16%, transparent), transparent); animation-duration: 31s; animation-direction: alternate-reverse; }
+/* Invisíveis sem animação: com movimento reduzido, não sobram pontos parados na tela. */
+.fundo i { position: absolute; bottom: 0; border-radius: 50%; background: var(--vela); opacity: 0; animation: flutuar 30s linear infinite; }
 
 .pagina { max-width: 76rem; margin: auto; padding: 1.75rem 1.5rem 4rem; }
 .cabecalho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; }
@@ -344,6 +362,14 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
   70% { opacity: .6; }
   100% { opacity: 0; transform: translate(0, -390px); }
 }
+@keyframes passear { from { translate: -12%; opacity: .7; } to { translate: 12%; opacity: 1; } }
+@keyframes correr { from { translate: -100%; } 65%, to { translate: 250%; } }
+@keyframes flutuar {
+  0% { opacity: 0; transform: none; }
+  15%, 60% { opacity: .55; }
+  50% { transform: translate(var(--desvio), -40vh); }
+  100% { opacity: 0; transform: translate(0, -80vh); }
+}
 @keyframes respirar { from { opacity: .65; scale: .95; } to { opacity: 1; scale: 1.05; } }
 @keyframes abrir-abaixo { from { inset: 0 0 calc(100% - 13rem); } }
 @keyframes revelar { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(150vmax at var(--x) var(--y)); } }
@@ -382,7 +408,7 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 }
 
 @media (max-width: 45rem) {
-  .topo { position: static; }
+  .topo { position: relative; } /* Segue a página, mas ainda segura a luz dentro dele. */
   .topo-dentro { flex-wrap: wrap; padding: .25rem 1rem 0; }
   .empresa { flex: 1; }
   .conta { gap: .25rem; }

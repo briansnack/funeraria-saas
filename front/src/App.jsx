@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'rea
 import { api } from './api.js'
 import { Sessao, useEnvio, useSessao, useVoltar } from './ganchos.js'
 import { Alerta, BotaoTema, BotaoVoltar, Carregando, Falha } from './componentes.jsx'
+import Fundo from './Fundo.jsx'
 import { CriarConta, Entrada, Entrar } from './telas/Acesso.jsx'
 import Atendimentos from './telas/Atendimentos.jsx'
 import Formulario from './telas/Formulario.jsx'
@@ -103,6 +104,7 @@ function Protegida() {
 
   return (
     <>
+      <Fundo />
       <a className="pular" href="#conteudo">Ir para o conteúdo</a>
       <header className="topo">
         <div className="topo-dentro">
