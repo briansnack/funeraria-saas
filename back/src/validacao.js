@@ -71,7 +71,10 @@ export const esquemas = {
   alteracaoAtendimento: dadosAtendimento.extend({
     status, servicoId: opcional(z.uuid('Escolha o serviço.')), formaPagamento: opcional(formaPagamento),
   }),
-  filtroAtendimentos: z.strictObject({ status: status.optional(), usuarioId: z.uuid().optional() }),
+  // inicio e fim filtram a data do registro; o fim não entra no intervalo.
+  filtroAtendimentos: z.strictObject({
+    status: status.optional(), usuarioId: z.uuid().optional(), inicio: instante.optional(), fim: instante.optional(),
+  }),
   velorio,
   disponibilidade: z.strictObject({ inicio: instante, fim: instante, atendimentoId: z.uuid().optional() })
     .refine(({ inicio, fim }) => fim > inicio, { path: ['fim'], error: 'O fim precisa ser depois do início.' }),

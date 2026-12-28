@@ -264,6 +264,7 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
     ['GET', '/atendimentos?status=outro', undefined, 'status'],
     ['GET', '/atendimentos?status=aberto&status=cancelado', undefined, 'status'],
     ['GET', '/atendimentos?limite=9', undefined, 'limite'],
+    ['GET', '/atendimentos?inicio=ontem', undefined, 'inicio'],
     ['POST', '/atendimentos', dados({ id: ID }), 'id'],
     ['POST', '/atendimentos', dados({ status: 'aberto' }), 'status'],
     ['POST', '/atendimentos', dados({ falecidoCpf: '52998224724' }), 'falecidoCpf'],
@@ -450,6 +451,15 @@ test('funcionários: um não vê nem altera nada do outro; o dono vê tudo', asy
   assert.deepEqual((await f.pedir('GET', '/atendimentos')).corpo.map((i) => i.id), [doF.id]);
   assert.deepEqual((await f.pedir('GET', `/agenda?${periodo}`)).corpo.map((i) => i.atendimentoId), [doF.id]);
   assert.equal((await c.pedir('GET', '/atendimentos')).corpo.length, 2);
+  // Filtro de data: o início entra no intervalo, o fim não, e o funcionário continua vendo só os dele.
+  const criado = doF.criadoEm;
+  const depois = new Date(Date.parse(criado) + 1).toISOString();
+  const ids = async (pessoa, filtro) => (await pessoa.pedir('GET', `/atendimentos?${filtro}`)).corpo.map((i) => i.id);
+  assert.deepEqual(await ids(f, `inicio=${criado}&fim=${depois}`), [doF.id]);
+  assert.deepEqual(await ids(f, `fim=${criado}`), []);
+  assert.deepEqual(await ids(f, `inicio=${depois}`), []);
+  assert.deepEqual(await ids(g, `inicio=${criado}`), []);
+  assert.ok((await ids(c, `inicio=${criado}`)).includes(doF.id));
   assert.deepEqual((await c.pedir('GET', `/atendimentos?usuarioId=${f.id}`)).corpo.map((i) => i.id), [doF.id]);
   assert.equal((await c.pedir('GET', rota)).corpo.documentos[0].arquivo.enviadoPorNome, 'Pessoa Teste');
   assert.equal((await c.pedir('GET', rotaArquivo(doF))).status, 200);

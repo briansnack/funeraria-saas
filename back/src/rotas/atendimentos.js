@@ -83,8 +83,9 @@ export function rotasAtendimentos({ pool, cifra }) {
         from documentos where atendimento_id = a.id
       ) d
       where ($1::text is null or a.status = $1) and ($2::uuid is null or a.criado_por = $2)
+        and ($3::timestamptz is null or a.criado_em >= $3) and ($4::timestamptz is null or a.criado_em < $4)
       order by a.criado_em desc
-      limit 200`, [query.status, query.usuarioId]));
+      limit 200`, [query.status, query.usuarioId, query.inicio, query.fim]));
     res.json(rows);
   });
 
