@@ -1,1 +1,2 @@
-* text=auto eol=lf
+# PDF nunca passa pela conversão de fim de linha: ela deslocaria o conteúdo e corromperia o arquivo.
+*.pdf binary
