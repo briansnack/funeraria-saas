@@ -1,6 +1,6 @@
 # Funerária SaaS
 
-Sistema de gestão para funerárias: atendimentos, checklist de documentos, arquivos, agenda de velórios e valores. Várias funerárias usam o mesmo sistema, cada uma enxergando só os próprios dados.
+Sistema de gestão para funerárias: atendimentos, checklist de documentos com os arquivos, agenda de velórios e valores. Várias funerárias usam o mesmo sistema, cada uma enxergando só os próprios dados.
 
 Projeto de estudo e portfólio. Todos os dados de exemplo são fictícios.
 
@@ -14,11 +14,12 @@ Projeto de estudo e portfólio. Todos os dados de exemplo são fictícios.
 
 - Cadastro da funerária, login e recuperação de senha por código enviado ao e-mail
 - Dois papéis: o dono vê tudo, gerencia a equipe e acompanha histórico e valores; o funcionário vê só os atendimentos que registrou
-- Histórico de tudo o que cada pessoa fez, com filtro por pessoa
+- Equipe com o valor vendido por cada pessoa
+- Histórico do que cada pessoa registrou, marcou ou alterou, com filtro por pessoa
 - Atendimentos com dados do falecido, do responsável e do sepultamento
-- Arquivos em cada atendimento (PDF ou imagem, até 10 MB), visíveis para quem registrou e para o dono
+- Envio, consulta e troca do arquivo de cada documento (PDF ou imagem, até 10 MB), visível para quem registrou e para o dono
 - Preço padrão por serviço, com o valor guardado em cada atendimento
-- Página de valores do dono, com gráficos por pagamento e por serviço, quem registrou cada atendimento e filtro por categoria, dia, mês e forma de pagamento
+- Página de valores do dono, com gráficos clicáveis por pagamento, serviço e funcionário, e filtro por categoria, dia, mês e forma de pagamento
 - Checklist de documentos criado junto com cada atendimento
 - Agenda semanal de velórios por sala, com conferência de disponibilidade ao preencher e sem conflito de horário
 - Cancelamento que libera a sala automaticamente
