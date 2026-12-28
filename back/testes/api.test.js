@@ -104,7 +104,7 @@ const PROTEGIDAS = [
   ['PUT', `/atendimentos/${ID}/velorio`], ['GET', '/agenda'],
   ['GET', '/usuarios'], ['POST', '/usuarios'], ['PATCH', `/usuarios/${ID}`], ['GET', '/historico'],
   ['GET', '/disponibilidade'], ['GET', '/servicos'], ['POST', '/servicos'], ['PATCH', `/servicos/${ID}`], ['GET', '/valores'],
-  ['POST', `/atendimentos/${ID}/arquivos`], ['GET', `/atendimentos/${ID}/arquivos/${ID}`], ['DELETE', `/atendimentos/${ID}/arquivos/${ID}`],
+  ['PUT', `/atendimentos/${ID}/documentos/${ID}/arquivo`], ['GET', `/atendimentos/${ID}/documentos/${ID}/arquivo`],
 ];
 test('sem login: todas as rotas protegidas respondem 401', async () => {
   for (const [metodo, rota] of PROTEGIDAS) {
@@ -131,8 +131,9 @@ test('atendimento: criar, ler, alterar, listar e marcar documento', async () => 
   const { id, documentos, criadoEm, atualizadoEm, velorio, ...resto } = criado.corpo;
   assert.equal(velorio.salaId, a.sala.id);
   assert.deepEqual(resto, { ...dados({ sepultamentoEm: '2026-03-01T13:00:00.000Z', servicoId: a.servico.id }), status: 'aberto',
-    arquivos: [], servicoNome: a.servico.nome, valorCentavos: a.servico.valorCentavos, criadoPorNome: 'Pessoa Teste' });
+    servicoNome: a.servico.nome, valorCentavos: a.servico.valorCentavos, criadoPorNome: 'Pessoa Teste' });
   assert.equal(documentos.length, 5);
+  assert.ok(documentos.every((d) => d.arquivo === null && !d.entregue));
   assert.ok(Date.parse(criadoEm) && Date.parse(atualizadoEm));
   assert.deepEqual((await a.pedir('GET', `/atendimentos/${id}`)).corpo, criado.corpo);
 
@@ -282,7 +283,7 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
     ['POST', '/servicos', { nome: 'x', valorCentavos: 1.5 }, 'valorCentavos'],
     ['GET', '/valores?formaPagamento=cheque', undefined, 'formaPagamento'],
     ['GET', `/disponibilidade?inicio=${hora(5)}&fim=${hora(4)}`, undefined, 'fim'],
-    ['POST', `/atendimentos/${id}/arquivos`, undefined, 'corpo'],
+    ['PUT', `/atendimentos/${id}/documentos/${doc}/arquivo`, undefined, 'corpo'],
     ['GET', '/atendimentos/1', undefined, 'id'],
     ['GET', `/atendimentos/${id}?extra=1`, undefined, 'extra'],
     ['PUT', `/atendimentos/${id}`, dados(), 'status'],
@@ -398,7 +399,7 @@ test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa 
   await f.pedir('PUT', rota, dados({ status: 'aberto' }));
   await f.pedir('PUT', rota, dados({ status: 'cancelado' }));
   const doFuncionario = (await c.pedir('GET', `/historico?usuarioId=${f.id}`)).corpo;
-  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'entregar', 'agendar', 'criar', 'login']);
+  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'entregar', 'agendar', 'criar']);
   assert.equal(doFuncionario.proximo, null);
   assert.equal(doFuncionario.itens[2].documentoNome, doF.documentos[0].nome);
   assert.equal(doFuncionario.itens[2].atendimentoId, doF.id);
@@ -408,7 +409,12 @@ test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa 
   const tudo = (await c.pedir('GET', '/historico')).corpo.itens;
   assert.equal(tudo.find((i) => i.acao === 'agendar').alvoNome, 'Falecido Teste');
 
-  for (let i = 0; i < 55; i++) await c.pedir('GET', rota);
+  // Consultas ficam gravadas, mas não aparecem.
+  await c.pedir('GET', rota);
+  assert.deepEqual((await c.pedir('GET', '/historico')).corpo.itens, tudo);
+
+  const doc = `/atendimentos/${c.atendimento.id}/documentos/${c.atendimento.documentos[0].id}`;
+  for (let i = 0; i < 55; i++) await c.pedir('PATCH', doc, { entregue: i % 2 === 0 });
   const primeira = (await c.pedir('GET', '/historico')).corpo;
   const segunda = (await c.pedir('GET', `/historico?antes=${primeira.proximo}`)).corpo;
   assert.equal(primeira.itens.length, 50);
@@ -421,7 +427,8 @@ test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa 
 });
 
 const PDF = Buffer.from('%PDF-1.4 conteudo ficticio');
-const enviar = (quem, id, bytes = PDF, nome = 'Certidão nº 1.pdf') => api.chamar('POST', `/atendimentos/${id}/arquivos`,
+const rotaArquivo = ({ id, documentos }, n = 0) => `/atendimentos/${id}/documentos/${documentos[n].id}/arquivo`;
+const enviar = (quem, atendimento, bytes = PDF, nome = 'Certidão nº 1.pdf') => api.chamar('PUT', rotaArquivo(atendimento),
   { bytes, cookie: quem.cookie, cabecalhos: { 'content-type': 'application/octet-stream', 'x-nome-arquivo': encodeURIComponent(nome) } });
 
 test('funcionários: um não vê nem altera nada do outro; o dono vê tudo', async () => {
@@ -429,14 +436,14 @@ test('funcionários: um não vê nem altera nada do outro; o dono vê tudo', asy
   const [f, g] = [await criarFuncionario(c), await criarFuncionario(c)];
   const doF = (await f.pedir('POST', '/atendimentos', dados({ velorio: horario(c.sala.id, 14, 16) }))).corpo;
   assert.equal(doF.velorio.salaNome, 'Sala 1');
-  const arquivo = (await enviar(f, doF.id)).corpo;
+  assert.equal((await enviar(f, doF)).status, 200);
   const rota = `/atendimentos/${doF.id}`;
   for (const [metodo, caminho, corpo] of [
     ['GET', rota], ['PUT', rota, dados({ status: 'cancelado' })], ['PATCH', `${rota}/documentos/${doF.documentos[0].id}`, { entregue: true }],
     ['PUT', `${rota}/velorio`, horario(c.sala.id, 18, 19)],
-    ['GET', `${rota}/arquivos/${arquivo.id}`], ['DELETE', `${rota}/arquivos/${arquivo.id}`],
+    ['GET', rotaArquivo(doF)],
   ]) verErro(await g.pedir(metodo, caminho, corpo), 404, 'nao_encontrado');
-  verErro(await enviar(g, doF.id), 404, 'nao_encontrado');
+  verErro(await enviar(g, doF), 404, 'nao_encontrado');
 
   const periodo = `inicio=${hora(0)}&fim=${hora(23)}`;
   for (const lista of ['/atendimentos', `/atendimentos?usuarioId=${f.id}`, `/agenda?${periodo}`]) {
@@ -446,8 +453,17 @@ test('funcionários: um não vê nem altera nada do outro; o dono vê tudo', asy
   assert.deepEqual((await f.pedir('GET', `/agenda?${periodo}`)).corpo.map((i) => i.atendimentoId), [doF.id]);
   assert.equal((await c.pedir('GET', '/atendimentos')).corpo.length, 2);
   assert.deepEqual((await c.pedir('GET', `/atendimentos?usuarioId=${f.id}`)).corpo.map((i) => i.id), [doF.id]);
-  assert.equal((await c.pedir('GET', rota)).corpo.arquivos.length, 1);
-  assert.equal((await c.pedir('GET', `${rota}/arquivos/${arquivo.id}`)).status, 200);
+  assert.equal((await c.pedir('GET', rota)).corpo.documentos[0].arquivo.enviadoPorNome, 'Pessoa Teste');
+  assert.equal((await c.pedir('GET', rotaArquivo(doF))).status, 200);
+
+  // Vendas por pessoa, na equipe e nos valores.
+  const { corpo: equipe } = await c.pedir('GET', '/usuarios');
+  const vendas = Object.fromEntries(equipe.map((u) => [u.id, [u.vendas, u.vendidoCentavos]]));
+  assert.deepEqual(vendas, { [c.usuario.id]: [1, c.servico.valorCentavos], [f.id]: [1, c.servico.valorCentavos], [g.id]: [0, 0] });
+  const { corpo: valores } = await c.pedir('GET', `/valores?usuarioId=${f.id}`);
+  assert.deepEqual([valores.quantidade, valores.itens[0].id, valores.grupos[0].usuarioId], [1, doF.id, f.id]);
+  await f.pedir('PUT', rota, dados({ status: 'cancelado' }));
+  assert.equal((await c.pedir('GET', '/usuarios')).corpo.find((u) => u.id === f.id).vendidoCentavos, 0);
 });
 
 test('disponibilidade: avisa que a sala está ocupada por colega sem dizer por quem', async () => {
@@ -469,34 +485,49 @@ test('disponibilidade: avisa que a sala está ocupada por colega sem dizer por q
   assert.ok(!(await b.pedir('GET', `/disponibilidade?inicio=${hora(11)}&fim=${hora(13)}`)).texto.includes(livre.id));
 });
 
-test('arquivos: volta idêntico, fica cifrado no banco e recusa tipo disfarçado, nome ruim e excesso', async () => {
-  const { id } = (await a.pedir('POST', '/atendimentos', dados())).corpo;
-  const criado = await enviar(a, id, PDF, 'C:\\pasta\\Certidão nº 1.pdf');
-  assert.equal(criado.status, 201, criado.texto);
-  assert.equal(criado.corpo.nome, 'Certidão nº 1.pdf');
-  assert.equal(criado.corpo.tamanho, PDF.length);
-  const aberto = await a.pedir('GET', `/atendimentos/${id}/arquivos/${criado.corpo.id}`);
+test('documento: arquivo volta idêntico, troca o anterior, fica cifrado no banco e recusa tipo disfarçado', async () => {
+  const atendimento = (await a.pedir('POST', '/atendimentos', dados())).corpo;
+  const rota = rotaArquivo(atendimento);
+  verErro(await a.pedir('GET', rota), 404, 'nao_encontrado');
+  const enviado = await enviar(a, atendimento, PDF, 'C:\\pasta\\Certidão nº 1.pdf');
+  assert.equal(enviado.status, 200, enviado.texto);
+  assert.equal(enviado.corpo.entregue, true);
+  assert.equal(enviado.corpo.arquivo.nome, 'Certidão nº 1.pdf');
+  assert.equal(enviado.corpo.arquivo.tamanho, PDF.length);
+  const aberto = await a.pedir('GET', rota);
   assert.deepEqual(aberto.conteudo, PDF);
   assert.equal(aberto.headers.get('content-type'), 'application/pdf');
   assert.equal(aberto.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(aberto.headers.get('cache-control'), 'no-store');
 
   const sessao = { funeraria_id: a.usuario.funeraria.id, usuario_id: a.usuario.id, papel: 'dono' };
-  const { rows: [linha] } = await emTransacao(pool, sessao, (c) => c.query('select conteudo from arquivos where id = $1', [criado.corpo.id]));
-  assert.ok(!linha.conteudo.includes('conteudo ficticio'));
+  const noBanco = async () => (await emTransacao(pool, sessao, (c) =>
+    c.query('select conteudo from arquivos where atendimento_id = $1', [atendimento.id]))).rows;
+  assert.ok(!(await noBanco())[0].conteudo.includes('conteudo ficticio'));
 
-  verErro(await enviar(a, id, Buffer.from('<script>alert(1)</script>'), 'foto.pdf'), 400, 'validacao');
-  verErro(await enviar(a, id, PDF, ''), 400, 'validacao');
-  verErro(await enviar(a, id, Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)])), 400, 'validacao');
-  verErro(await b.pedir('GET', `/atendimentos/${id}/arquivos/${criado.corpo.id}`), 404, 'nao_encontrado');
+  // Recusado, o arquivo anterior continua lá.
+  verErro(await enviar(a, atendimento, Buffer.from('<script>alert(1)</script>'), 'foto.pdf'), 400, 'validacao');
+  verErro(await enviar(a, atendimento, PDF, ''), 400, 'validacao');
+  verErro(await enviar(a, atendimento, Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)])), 400, 'validacao');
+  verErro(await enviar(b, atendimento), 404, 'nao_encontrado');
+  verErro(await b.pedir('GET', rota), 404, 'nao_encontrado');
+  // Documento de outro atendimento da mesma empresa.
+  verErro(await enviar(a, { id: a.atendimento.id, documentos: atendimento.documentos }), 404, 'nao_encontrado');
+  assert.deepEqual((await a.pedir('GET', rota)).conteudo, PDF);
 
-  const envios = await Promise.all(Array.from({ length: 21 }, () => enviar(a, id)));
-  assert.equal(envios.filter((r) => r.status === 201).length, 19);
-  assert.ok(envios.filter((r) => r.status !== 201).every((r) => r.corpo.erro.codigo === 'limite_arquivos'));
-  assert.equal((await a.pedir('DELETE', `/atendimentos/${id}/arquivos/${criado.corpo.id}`)).status, 204);
-  assert.equal((await a.pedir('GET', `/atendimentos/${id}`)).corpo.arquivos.length, 19);
+  const novo = Buffer.from('%PDF-1.4 outro');
+  assert.equal((await enviar(a, atendimento, novo, 'novo.pdf')).corpo.arquivo.nome, 'novo.pdf');
+  assert.deepEqual((await a.pedir('GET', rota)).conteudo, novo);
   const { itens } = (await a.pedir('GET', '/historico')).corpo;
-  assert.deepEqual([itens[1].acao, itens[1].alvoNome], ['excluir', 'Falecido Teste']);
+  assert.deepEqual(itens.slice(0, 2).map((i) => [i.acao, i.documentoNome, i.alvoNome]),
+    ['trocar', 'enviar'].map((acao) => [acao, atendimento.documentos[0].nome, 'Falecido Teste']));
+
+  const envios = await Promise.all(Array.from({ length: 6 }, () => enviar(a, atendimento)));
+  assert.ok(envios.every((r) => r.status === 200));
+  assert.equal((await noBanco()).length, 1);
+  // Desmarcar não apaga o arquivo.
+  const desmarcado = await a.pedir('PATCH', rota.replace('/arquivo', ''), { entregue: false });
+  assert.deepEqual([desmarcado.corpo.entregue, desmarcado.corpo.arquivo.nome], [false, 'Certidão nº 1.pdf']);
 });
 
 test('valores: soma e filtra; preço novo não muda o que já foi registrado', async () => {
@@ -519,8 +550,8 @@ test('valores: soma e filtra; preço novo não muda o que já foi registrado', a
   assert.deepEqual([tudo.quantidade, tudo.totalCentavos], [2, 10_050 + c.servico.valorCentavos]);
   assert.deepEqual(tudo.itens.map((i) => i.criadoPorNome), ['Pessoa Teste', 'Pessoa Teste']);
   assert.deepEqual(tudo.grupos.toSorted((x, y) => x.valorCentavos - y.valorCentavos), [
-    { servicoId: novo.id, formaPagamento: null, quantidade: 1, valorCentavos: 10_050 },
-    { servicoId: c.servico.id, formaPagamento: 'pix', quantidade: 1, valorCentavos: c.servico.valorCentavos },
+    { servicoId: novo.id, usuarioId: c.usuario.id, formaPagamento: null, quantidade: 1, valorCentavos: 10_050 },
+    { servicoId: c.servico.id, usuarioId: c.usuario.id, formaPagamento: 'pix', quantidade: 1, valorCentavos: c.servico.valorCentavos },
   ].toSorted((x, y) => x.valorCentavos - y.valorCentavos));
   assert.deepEqual((await ver(`?servicoId=${novo.id}`)).itens.map((i) => i.id), [flores.id]);
   assert.deepEqual((await ver('?formaPagamento=indefinido')).itens.map((i) => i.id), [flores.id]);

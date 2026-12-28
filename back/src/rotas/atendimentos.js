@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { auditar, emTransacao } from '../banco.js';
 import { naoEncontrado } from '../erros.js';
 import { esquemas, validar } from '../validacao.js';
-import { COLUNAS_ARQUIVO } from './arquivos.js';
+import { buscarDocumentos } from './arquivos.js';
 
 const CIFRADOS = ['falecidoCpf', 'responsavelCpf', 'responsavelTelefone'];
 
@@ -62,13 +62,9 @@ export function rotasAtendimentos({ pool, cifra }) {
       left join servicos s on s.id = a.servico_id
       where a.id = $1`, [id]);
     if (!atendimento) throw naoEncontrado();
-    const { rows: documentos } = await cliente.query(
-      'select id, nome, entregue from documentos where atendimento_id = $1 order by nome', [id]);
-    const { rows: arquivos } = await cliente.query(`select ${COLUNAS_ARQUIVO} where f.atendimento_id = $1 order by f.criado_em, f.id`, [id]);
     return {
       ...converter(cifra.decifrar, atendimento, funerariaId, id),
-      documentos,
-      arquivos,
+      documentos: await buscarDocumentos(cliente, id),
       velorio: await buscarVelorio(cliente, id),
     };
   }
@@ -145,11 +141,11 @@ export function rotasAtendimentos({ pool, cifra }) {
     const { params, body } = validar(req, { params: esquemas.idDocumento, body: esquemas.documento });
     const { sessao } = res.locals;
     res.json(await emTransacao(pool, sessao, async (cliente) => {
-      const { rows: [documento] } = await cliente.query(
-        'update documentos set entregue = $1 where id = $2 and atendimento_id = $3 returning id, nome, entregue',
+      const { rowCount } = await cliente.query('update documentos set entregue = $1 where id = $2 and atendimento_id = $3',
         [body.entregue, params.documentoId, params.id]);
-      if (!documento) throw naoEncontrado();
-      await auditar(cliente, sessao, body.entregue ? 'entregar' : 'desmarcar', 'documento', documento.id);
+      if (!rowCount) throw naoEncontrado();
+      await auditar(cliente, sessao, body.entregue ? 'entregar' : 'desmarcar', 'documento', params.documentoId);
+      const [documento] = await buscarDocumentos(cliente, params.id, params.documentoId);
       return documento;
     }));
   });

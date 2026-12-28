@@ -5,11 +5,19 @@ import { ErroApi, naoEncontrado } from '../erros.js';
 import { esquemas, validar } from '../validacao.js';
 
 const TAMANHO_MAXIMO = 10 * 1024 * 1024;
-const POR_ATENDIMENTO = 20;
 
-// Trecho do SELECT, usado também na ficha do atendimento. Nunca inclui o conteúdo.
-export const COLUNAS_ARQUIVO = `f.id, f.nome, f.tipo, f.tamanho, u.nome as "enviadoPorNome", f.criado_em as "criadoEm"
-  from arquivos f join usuarios u on u.id = f.enviado_por`;
+// Documentos de um atendimento, ou só um deles, com os dados do arquivo quando há. Nunca traz o conteúdo.
+export async function buscarDocumentos(cliente, atendimentoId, documentoId = null) {
+  const { rows } = await cliente.query(`
+    select d.id, d.nome, d.entregue, f.nome as arquivo, f.tamanho, f.criado_em as "criadoEm", u.nome as "enviadoPorNome"
+    from documentos d
+    left join arquivos f on f.documento_id = d.id
+    left join usuarios u on u.id = f.enviado_por
+    where d.atendimento_id = $1 and ($2::uuid is null or d.id = $2)
+    order by d.nome`, [atendimentoId, documentoId]);
+  return rows.map(({ id, nome, entregue, arquivo, ...resto }) =>
+    ({ id, nome, entregue, arquivo: arquivo === null ? null : { nome: arquivo, ...resto } }));
+}
 
 // O tipo sai dos primeiros bytes, não do nome nem do que o navegador diz: uma página
 // renomeada para .pdf seria aberta aqui e rodaria com a sessão de quem clicou.
@@ -43,60 +51,47 @@ export function rotasArquivos({ pool, cifra }) {
 
   const receber = express.raw({ type: 'application/octet-stream', limit: TAMANHO_MAXIMO });
 
-  rotas.post('/:id/arquivos', receber, async (req, res) => {
-    const { params: { id }, body } = validar(req, { params: esquemas.id, body: esquemas.arquivo });
+  // Envia o primeiro arquivo do documento ou troca o que existe. O antigo é apagado de vez.
+  rotas.put('/:id/documentos/:documentoId/arquivo', receber, async (req, res) => {
+    const { params: { id, documentoId }, body } = validar(req, { params: esquemas.idDocumento, body: esquemas.arquivo });
     const { sessao } = res.locals;
     const nome = lerNome(req);
     const tipo = descobrirTipo(body);
     if (!tipo) throw new ErroApi(400, 'validacao', 'Envie um PDF ou uma imagem JPG, PNG ou WebP.', { arquivo: 'Tipo não aceito.' });
 
-    const arquivo = await emTransacao(pool, sessao, async (cliente) => {
-      // A trava faz envios simultâneos contarem um de cada vez.
-      const { rows: [visivel] } = await cliente.query('select 1 from atendimentos where id = $1 for update', [id]);
-      if (!visivel) throw naoEncontrado();
-      const { rows: [{ total }] } = await cliente.query('select count(*)::int as total from arquivos where atendimento_id = $1', [id]);
-      if (total >= POR_ATENDIMENTO) {
-        throw new ErroApi(409, 'limite_arquivos', `Cada atendimento aceita até ${POR_ATENDIMENTO} arquivos.`);
-      }
+    res.json(await emTransacao(pool, sessao, async (cliente) => {
+      // Marcar como entregue também trava a linha: dois envios juntos viram um envio e uma troca.
+      const { rowCount } = await cliente.query(
+        'update documentos set entregue = true where id = $1 and atendimento_id = $2', [documentoId, id]);
+      if (!rowCount) throw naoEncontrado();
+      const { rowCount: antigos } = await cliente.query('delete from arquivos where documento_id = $1', [documentoId]);
       const arquivoId = randomUUID();
       await cliente.query(`
-        insert into arquivos (id, funeraria_id, atendimento_id, nome, tipo, tamanho, conteudo, enviado_por)
-        values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [arquivoId, sessao.funeraria_id, id, nome, tipo, body.length, cifra.cifrarBytes(body, contexto(sessao, arquivoId)), sessao.usuario_id]);
-      // O id do atendimento, porque o arquivo pode ser excluído e o histórico perderia a ligação.
-      await auditar(cliente, sessao, 'enviar', 'arquivo', id);
-      const { rows } = await cliente.query(`select ${COLUNAS_ARQUIVO} where f.id = $1`, [arquivoId]);
-      return rows[0];
-    });
-    res.status(201).json(arquivo);
+        insert into arquivos (id, funeraria_id, atendimento_id, documento_id, nome, tipo, tamanho, conteudo, enviado_por)
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [arquivoId, sessao.funeraria_id, id, documentoId, nome, tipo, body.length,
+        cifra.cifrarBytes(body, contexto(sessao, arquivoId)), sessao.usuario_id]);
+      await auditar(cliente, sessao, antigos ? 'trocar' : 'enviar', 'documento', documentoId);
+      const [documento] = await buscarDocumentos(cliente, id, documentoId);
+      return documento;
+    }));
   });
 
-  rotas.get('/:id/arquivos/:arquivoId', async (req, res) => {
-    const { id, arquivoId } = validar(req, { params: esquemas.idArquivo }).params;
+  rotas.get('/:id/documentos/:documentoId/arquivo', async (req, res) => {
+    const { id, documentoId } = validar(req, { params: esquemas.idDocumento }).params;
     const { sessao } = res.locals;
     const arquivo = await emTransacao(pool, sessao, async (cliente) => {
       const { rows: [linha] } = await cliente.query(
-        'select nome, tipo, conteudo from arquivos where id = $1 and atendimento_id = $2', [arquivoId, id]);
+        'select id, nome, tipo, conteudo from arquivos where documento_id = $1 and atendimento_id = $2', [documentoId, id]);
       if (!linha) throw naoEncontrado();
-      await auditar(cliente, sessao, 'abrir', 'arquivo', id);
+      await auditar(cliente, sessao, 'abrir', 'documento', documentoId);
       return linha;
     });
-    const conteudo = cifra.decifrarBytes(arquivo.conteudo, contexto(sessao, arquivoId));
+    const conteudo = cifra.decifrarBytes(arquivo.conteudo, contexto(sessao, arquivo.id));
     // Abre no navegador. O tipo foi conferido no envio, e o nosniff do helmet impede reinterpretar.
     res.set('Content-Type', arquivo.tipo);
     res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(arquivo.nome).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`);
     res.send(conteudo);
-  });
-
-  rotas.delete('/:id/arquivos/:arquivoId', async (req, res) => {
-    const { id, arquivoId } = validar(req, { params: esquemas.idArquivo }).params;
-    const { sessao } = res.locals;
-    await emTransacao(pool, sessao, async (cliente) => {
-      const { rowCount } = await cliente.query('delete from arquivos where id = $1 and atendimento_id = $2', [arquivoId, id]);
-      if (!rowCount) throw naoEncontrado();
-      await auditar(cliente, sessao, 'excluir', 'arquivo', id);
-    });
-    res.status(204).end();
   });
 
   return rotas;

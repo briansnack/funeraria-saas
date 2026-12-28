@@ -79,13 +79,13 @@ export const esquemas = {
   servico: z.strictObject({ nome: texto(100), valorCentavos }),
   precoServico: z.strictObject({ valorCentavos }),
   filtroValores: z.strictObject({
+    usuarioId: z.uuid().optional(),
     servicoId: z.uuid().optional(),
     formaPagamento: z.enum([...formaPagamento.options, 'indefinido']).optional(),
     inicio: instante.optional(),
     fim: instante.optional(),
   }),
   arquivo: z.instanceof(Buffer, { error: 'Escolha um arquivo.' }),
-  idArquivo: z.strictObject({ id: z.uuid(), arquivoId: z.uuid() }),
   id: z.strictObject({ id: z.uuid() }),
   idDocumento: z.strictObject({ id: z.uuid(), documentoId: z.uuid() }),
   periodo: z.strictObject({ inicio: instante, fim: instante }).refine(({ inicio, fim }) => {

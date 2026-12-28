@@ -52,14 +52,15 @@ export function rotasValores({ pool }) {
         and ($1::uuid is null or a.servico_id = $1)
         and ($2::text is null or coalesce(a.forma_pagamento, 'indefinido') = $2)
         and ($3::timestamptz is null or a.criado_em >= $3)
-        and ($4::timestamptz is null or a.criado_em < $4)`;
-    const valores = [query.servicoId, query.formaPagamento, query.inicio, query.fim];
+        and ($4::timestamptz is null or a.criado_em < $4)
+        and ($5::uuid is null or a.criado_por = $5)`;
+    const valores = [query.servicoId, query.formaPagamento, query.inicio, query.fim, query.usuarioId];
     res.json(await emTransacao(pool, res.locals.sessao, async (cliente) => {
       const { rows: grupos } = await cliente.query(`
-        select a.servico_id as "servicoId", a.forma_pagamento as "formaPagamento",
+        select a.servico_id as "servicoId", a.criado_por as "usuarioId", a.forma_pagamento as "formaPagamento",
                count(*)::int as quantidade, coalesce(sum(a.valor_centavos), 0)::float8 as "valorCentavos"
         from atendimentos a ${filtro}
-        group by a.servico_id, a.forma_pagamento`, valores);
+        group by a.servico_id, a.criado_por, a.forma_pagamento`, valores);
       const { rows: itens } = await cliente.query(`
         select a.id, a.criado_em as "criadoEm", a.falecido_nome as "falecidoNome", u.nome as "criadoPorNome",
                s.nome as "servicoNome", a.forma_pagamento as "formaPagamento", a.valor_centavos as "valorCentavos"

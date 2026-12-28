@@ -6,7 +6,14 @@ import { exigirDono } from '../sessao.js';
 import { esquemas, validar } from '../validacao.js';
 
 const POR_PAGINA = 50;
-const COLUNAS = 'id, nome, email, papel, ativo, criado_em as "criadoEm"';
+// Vendas de cada pessoa: o que ela registrou, sem os cancelados, como na página de valores.
+const COLUNAS = `id, nome, email, papel, ativo, criado_em as "criadoEm",
+  (select count(*)::int from atendimentos a where a.criado_por = usuarios.id and a.status <> 'cancelado') as vendas,
+  (select coalesce(sum(a.valor_centavos), 0)::float8 from atendimentos a
+   where a.criado_por = usuarios.id and a.status <> 'cancelado') as "vendidoCentavos"`;
+// Entradas, saídas e consultas continuam gravadas no banco, para investigar um acesso indevido,
+// mas não aparecem na tela: ali interessa o que foi mudado.
+const FORA_DO_HISTORICO = ['login', 'logout', 'visualizar', 'abrir'];
 
 // Equipe e histórico: só o dono da funerária. O RLS limita tudo à empresa dele.
 export function rotasEquipe({ pool }) {
@@ -69,9 +76,10 @@ export function rotasEquipe({ pool }) {
       left join servicos sv on h.entidade = 'servico' and sv.id = h.entidade_id
       left join usuarios alvo on h.entidade = 'usuario' and alvo.id = h.entidade_id
       where ($1::uuid is null or h.usuario_id = $1)
+        and h.acao <> all($3)
         and ($2::uuid is null or (h.criado_em, h.id) < (select criado_em, id from auditoria where id = $2))
       order by h.criado_em desc, h.id desc
-      limit ${POR_PAGINA + 1}`, [query.usuarioId, query.antes]));
+      limit ${POR_PAGINA + 1}`, [query.usuarioId, query.antes, FORA_DO_HISTORICO]));
     const itens = rows.slice(0, POR_PAGINA);
     res.json({ itens, proximo: rows.length > POR_PAGINA ? itens.at(-1).id : null });
   });
