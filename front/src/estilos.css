@@ -192,9 +192,10 @@ progress::-webkit-progress-bar { background: var(--neutro-fundo); }
 progress::-webkit-progress-value { border-radius: 99px; background: var(--vela); transition: inline-size .4s ease-out; }
 progress::-moz-progress-bar { border-radius: 99px; background: var(--vela); }
 .documentos li { padding-bottom: .75rem; border-bottom: 1px solid var(--linha); }
-.documentos li > label { display: flex; align-items: center; gap: .75rem; min-height: 2.875rem; padding: .375rem 0; cursor: pointer; }
-.documentos li > label:hover { background: var(--realce); }
-.documentos li > label input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--acao); }
+.documentos li > p { display: flex; align-items: center; gap: .75rem; min-height: 2.875rem; padding: .375rem 0; }
+.marca { flex: none; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid var(--borda); border-radius: 4px; }
+.marcada { border-color: var(--acao); background: var(--acao); }
+.marcada::after { content: ""; width: .375rem; height: .6875rem; margin-top: -.1875rem; border: solid var(--sobre-acao); border-width: 0 2px 2px 0; rotate: 45deg; }
 .pendente { margin-left: auto; white-space: nowrap; color: var(--pendente); }
 
 dialog { width: min(30rem, calc(100% - 2rem)); padding: 1.5rem; border: 1px solid var(--linha); border-radius: var(--canto); background: var(--papel); color: inherit; box-shadow: var(--sombra); animation: surgir .25s ease-out; }

@@ -10,9 +10,6 @@ export default function Documentos({ a, mudar, avisar }) {
   const [erro, setErro] = useState(null)
   const entregues = a.documentos.filter((d) => d.entregue).length
 
-  const trocarNaLista = (id, novo) =>
-    mudar((atual) => ({ ...atual, documentos: atual.documentos.map((d) => (d.id === id ? { ...d, ...novo } : d)) }))
-
   // Um pedido por vez em cada documento, senão as respostas podem chegar trocadas.
   async function fazer(id, acao) {
     if (ocupados.includes(id)) return
@@ -28,18 +25,6 @@ export default function Documentos({ a, mudar, avisar }) {
     }
   }
 
-  const alternar = (doc) =>
-    fazer(doc.id, async () => {
-      const entregue = !doc.entregue
-      trocarNaLista(doc.id, { entregue }) // Mostra na hora e desfaz se der errado.
-      try {
-        await api(`/atendimentos/${a.id}/documentos/${doc.id}`, { metodo: 'PATCH', corpo: { entregue } })
-      } catch (e) {
-        trocarNaLista(doc.id, { entregue: doc.entregue })
-        throw e
-      }
-    })
-
   function escolher(doc, campo) {
     const [arquivo] = campo.files
     campo.value = '' // Permite escolher de novo o mesmo arquivo depois de um erro.
@@ -48,7 +33,8 @@ export default function Documentos({ a, mudar, avisar }) {
       if (arquivo.size > LIMITE) {
         throw Object.assign(new Error(`“${arquivo.name}” passa de 10 MB. Envie uma versão menor.`), { campos: {} })
       }
-      trocarNaLista(doc.id, await api(`/atendimentos/${a.id}/documentos/${doc.id}/arquivo`, { metodo: 'PUT', arquivo }))
+      const novo = await api(`/atendimentos/${a.id}/documentos/${doc.id}/arquivo`, { metodo: 'PUT', arquivo })
+      mudar((atual) => ({ ...atual, documentos: atual.documentos.map((d) => (d.id === novo.id ? novo : d)) }))
       avisar(`${doc.nome}: ${doc.arquivo ? 'documento trocado' : 'documento enviado'}.`)
     })
   }
@@ -61,11 +47,12 @@ export default function Documentos({ a, mudar, avisar }) {
       <ul className="documentos">
         {a.documentos.map((d) => (
           <li key={d.id}>
-            <label>
-              <input type="checkbox" checked={d.entregue} onChange={() => alternar(d)} />
+            {/* A marca só informa: quem marca é o envio do arquivo. */}
+            <p>
+              {d.entregue ? <span className="marca marcada" role="img" aria-label="Entregue" /> : <span className="marca" />}
               <span>{d.nome}</span>
               {!d.entregue && <span className="pendente">Pendente</span>}
-            </label>
+            </p>
             <div className="do-documento">
               {d.arquivo && (
                 <a className="botao" href={`/api/atendimentos/${a.id}/documentos/${d.id}/arquivo`} target="_blank" rel="noopener"
