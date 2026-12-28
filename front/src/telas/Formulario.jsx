@@ -22,8 +22,6 @@ function Ficha({ atendimento: a }) {
   const { enviando, erro, enviar, form } = useEnvio()
   const servicos = useBusca('/servicos')
   const [velorio, setVelorio] = useState({ salaId: '', inicio: '', fim: '' })
-  // Começou a preencher o velório, precisa terminar.
-  const comVelorio = Object.values(velorio).some(Boolean)
   const [v, setV] = useState({
     falecidoNome: a?.falecidoNome ?? '',
     falecidoCpf: mascaraCpf(a?.falecidoCpf),
@@ -61,7 +59,7 @@ function Ficha({ atendimento: a }) {
       servicoId: v.servicoId,
       formaPagamento: v.formaPagamento || null,
       ...(a ? { status: a.status } : {
-        velorio: comVelorio ? { salaId: velorio.salaId, inicio: paraIso(velorio.inicio), fim: paraIso(velorio.fim) } : null,
+        velorio: { salaId: velorio.salaId, inicio: paraIso(velorio.inicio), fim: paraIso(velorio.fim) },
       }),
     }
     enviar(async () => {
@@ -108,8 +106,8 @@ function Ficha({ atendimento: a }) {
             <option value="" disabled>Escolha o serviço</option>
             {servicos.dados?.map((s) => <option key={s.id} value={s.id}>{s.nome}: {reais(s.valorCentavos)}</option>)}
           </Campo>
-          <Campo rotulo="Forma de pagamento" opcional como="select" {...texto('formaPagamento')}>
-            <option value="">A definir</option>
+          <Campo rotulo="Forma de pagamento" como="select" required {...texto('formaPagamento')}>
+            <option value="" disabled>Escolha a forma de pagamento</option>
             {Object.entries(PAGAMENTO).map(([valor, nome]) => <option key={valor} value={valor}>{nome}</option>)}
           </Campo>
         </div>
@@ -119,9 +117,9 @@ function Ficha({ atendimento: a }) {
       </fieldset>
       {!a && (
         <fieldset>
-          <legend>Velório <span className="fraco">(opcional)</span></legend>
-          <p className="dica">Escolha o horário para ver quais salas estão livres. Também dá para marcar depois, na ficha.</p>
-          <Horario v={velorio} aoMudar={setVelorio} obrigatorio={comVelorio} erro={erro} prefixo="velorio." />
+          <legend>Velório</legend>
+          <p className="dica">Escolha o dia e o horário para ver quais salas estão livres.</p>
+          <Horario v={velorio} aoMudar={setVelorio} erro={erro} prefixo="velorio." />
         </fieldset>
       )}
       <Alerta erro={erro} />

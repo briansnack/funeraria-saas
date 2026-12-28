@@ -6,7 +6,7 @@ import { useBusca } from '../ganchos.js'
 
 // Início, fim e sala do velório, com a conferência feita enquanto a pessoa escolhe.
 // É só um aviso adiantado: quem garante que duas reservas não se cruzam é o banco, ao salvar.
-export default function Horario({ v, aoMudar, obrigatorio, erro, prefixo = '', atendimentoId, autoFocus }) {
+export default function Horario({ v, aoMudar, erro, prefixo = '', atendimentoId, autoFocus }) {
   const salas = useBusca('/salas')
   const completo = v.inicio && v.fim > v.inicio
   const consulta = useBusca(completo ? `/disponibilidade?${new URLSearchParams({
@@ -21,10 +21,20 @@ export default function Horario({ v, aoMudar, obrigatorio, erro, prefixo = '', a
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando surge um conflito novo
   }, [conflito])
 
+  // O cadastro de salas abre em outra aba, para não perder o que já foi digitado; na volta, busca as novas.
+  const semSalas = salas.dados?.length === 0
+  const buscarSalas = salas.recarregar
+  useEffect(() => {
+    if (!semSalas) return
+    window.addEventListener('focus', buscarSalas)
+    return () => window.removeEventListener('focus', buscarSalas)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recarregar muda a cada render, mas faz sempre o mesmo
+  }, [semSalas])
+
   const ocupada = (id) => consulta.dados?.find((s) => s.id === id)?.ocupada
   const daEscolhida = ocupada(v.salaId)
   const campo = (nome) => ({
-    name: nome, value: v[nome], required: obrigatorio, erro: erro?.campos[prefixo + nome],
+    name: nome, value: v[nome], required: true, erro: erro?.campos[prefixo + nome],
     onChange: (e) => aoMudar({ ...v, [nome]: e.target.value }),
   })
 
@@ -45,7 +55,7 @@ export default function Horario({ v, aoMudar, obrigatorio, erro, prefixo = '', a
         {daEscolhida?.length > 0 && (
           <p className="erro-campo">Sala ocupada: {daEscolhida.map((o) => periodo(o.inicio, o.fim)).join('; ')}. Escolha outra sala ou outro horário.</p>
         )}
-        {salas.dados?.length === 0 && <p>Nenhuma sala cadastrada. <Link to="/agenda#salas">Cadastrar sala</Link></p>}
+        {semSalas && <p>Nenhuma sala cadastrada. <Link to="/agenda#salas" target="_blank">Cadastrar sala em outra aba</Link></p>}
       </div>
       <Alerta erro={salas.erro ?? consulta.erro} />
     </>

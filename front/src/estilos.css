@@ -21,6 +21,14 @@
   --neutro-fundo: light-dark(#e9edec, #2a3639);
   --erro: light-dark(#9c1f1c, #ffa198);
   --erro-fundo: light-dark(#fbeeed, #3b1f1f);
+  /* Cores dos gráficos, na ordem em que vizinhas se distinguem também por quem tem daltonismo. */
+  --serie-1: light-dark(#257de0, #338ced);
+  --serie-2: light-dark(#f47230, #e76624);
+  --serie-3: light-dark(#00b894, #00a888);
+  --serie-4: light-dark(#f2a600, #d28e05);
+  --serie-5: light-dark(#ee7fac, #e24d8b);
+  --serie-6: light-dark(#008a17, #0aac23);
+  --serie-outros: light-dark(#8b9795, #7b8b89);
   --foco: light-dark(#b04a00, #ffb870);
   --sombra: 0 1px 2px light-dark(rgb(29 47 51 / .06), rgb(0 0 0 / .3)), 0 8px 24px light-dark(rgb(29 47 51 / .07), rgb(0 0 0 / .25));
   --canto: 12px;
@@ -231,6 +239,23 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 .filtros-valores :is(select, input) { font-weight: 400; }
 .total { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-bottom: 1.25rem; padding: 1.25rem 1.5rem; border: 1px solid var(--linha); border-left: 4px solid var(--vela); border-radius: var(--canto); background: var(--papel); box-shadow: var(--sombra); }
 .total strong { font-size: 2rem; line-height: 1.2; }
+.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.25rem; margin-bottom: 1.25rem; }
+.grafico { margin: 0; padding: 1.25rem 1.5rem; border: 1px solid var(--linha); border-radius: var(--canto); background: var(--papel); box-shadow: var(--sombra); }
+.grafico figcaption { margin-bottom: .5rem; font-weight: 600; }
+.grafico > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1.5rem; }
+.pizza { position: relative; flex: none; width: 13.5rem; }
+.pizza svg { display: block; overflow: visible; }
+/* O contorno da cor do cartão abre um respiro entre as fatias. */
+.pizza :is(path, circle) { stroke: var(--papel); stroke-width: 2; stroke-linejoin: round; }
+.pizza text { fill: var(--tinta); font-size: 13px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.grafico :is(g, li) { transition: opacity .15s; }
+.grafico .apagada { opacity: .4; }
+.dica-fatia { position: absolute; z-index: 1; width: max-content; max-width: 14rem; padding: .375rem .625rem; border: 1px solid var(--borda); border-radius: 8px; background: var(--papel); box-shadow: var(--sombra); font-size: .9375rem; pointer-events: none; transform: translate(-50%, -50%); }
+.grafico ul { flex: 1 1 12rem; }
+.grafico li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid var(--linha); }
+.grafico li:last-child { border-bottom: 0; }
+.grafico li .fraco { display: block; font-size: .9375rem; }
+.cor { width: .875rem; height: .875rem; border-radius: 4px; }
 .lista .valor { text-align: right; padding-right: 1.5rem; }
 .precos li { display: block; padding: .75rem 0; border-radius: 0; border-bottom: 1px solid var(--linha); background: none; }
 .salas.precos > ul { display: block; }
@@ -318,7 +343,7 @@ dialog .acoes { justify-content: flex-end; margin-top: 1.5rem; }
 @keyframes abrir-abaixo { from { inset: 0 0 calc(100% - 13rem); } }
 @keyframes revelar { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(150vmax at var(--x) var(--y)); } }
 
-.lista tbody tr, .detalhe section, .agenda > li, .ficha, .salas, .historico > li, .equipe, .total { animation: surgir .35s ease-out backwards; }
+.lista tbody tr, .detalhe section, .agenda > li, .ficha, .salas, .historico > li, .equipe, .total, .grafico { animation: surgir .35s ease-out backwards; }
 :is(.lista tbody tr, .agenda > li, .detalhe section):nth-child(2) { animation-delay: 40ms; }
 :is(.lista tbody tr, .agenda > li, .detalhe section):nth-child(3) { animation-delay: 80ms; }
 :is(.lista tbody tr, .agenda > li):nth-child(4) { animation-delay: 120ms; }

@@ -4,6 +4,7 @@ import { api } from '../api.js'
 import { Alerta, Campo, Carregando, Falha } from '../componentes.jsx'
 import { PAGAMENTO, dia, diaLocal, lerReais, mesLongo, paraCampoReais, reais, somarDias } from '../formato.js'
 import { useBusca, useEnvio } from '../ganchos.js'
+import Pizza from './Pizza.jsx'
 
 // Os últimos 24 meses, do atual para trás, no formato AAAA-MM.
 const MESES = Array.from({ length: 24 }, (_, n) => {
@@ -67,25 +68,53 @@ export default function Valores() {
           <button type="button" className="botao" onClick={() => setParametros({}, { replace: true })}>Limpar filtros</button>
         )}
       </div>
-      {erro ? <Falha erro={erro} aoTentar={recarregar} /> : !dados ? <Carregando /> : <Resultado dados={dados} />}
+      {erro ? <Falha erro={erro} aoTentar={recarregar} /> : !dados ? <Carregando /> : <Resultado dados={dados} servicos={servicos.dados} />}
       <Precos {...servicos} />
     </>
   )
 }
 
-function Resultado({ dados }) {
+const somar = (grupos, campo) => grupos.reduce((soma, g) => soma + g[campo], 0)
+
+// Cada forma de pagamento tem sempre a mesma cor, qualquer que seja o filtro.
+const porPagamento = (grupos) =>
+  [...Object.entries(PAGAMENTO), [null, 'A definir']].map(([forma, nome], n) => ({
+    nome,
+    cor: forma ? `var(--serie-${n + 1})` : 'var(--serie-outros)',
+    valor: somar(grupos.filter((g) => g.formaPagamento === forma), 'valorCentavos'),
+  }))
+
+// São seis cores que não se confundem, inclusive para daltônicos; o que passar disso vai para "Outros".
+const CORES = 6
+function porServico(grupos, servicos) {
+  const comCor = servicos.slice(0, CORES)
+  const quantos = (filtro) => somar(grupos.filter(filtro), 'quantidade')
+  return [
+    ...comCor.map((s, n) => ({ nome: s.nome, cor: `var(--serie-${n + 1})`, valor: quantos((g) => g.servicoId === s.id) })),
+    { nome: 'Outros', cor: 'var(--serie-outros)', valor: quantos((g) => !comCor.some((s) => s.id === g.servicoId)) },
+  ]
+}
+
+function Resultado({ dados, servicos }) {
   return (
     <>
       <p className="total" role="status">
         <strong>{reais(dados.totalCentavos)}</strong>
         <span className="fraco">em {dados.quantidade} {dados.quantidade === 1 ? 'atendimento' : 'atendimentos'}, sem contar os cancelados</span>
       </p>
+      {dados.quantidade > 0 && servicos && (
+        <div className="graficos">
+          <Pizza titulo="Valor por forma de pagamento" fatias={porPagamento(dados.grupos)} mostrar={reais} />
+          <Pizza titulo="Atendimentos por serviço" fatias={porServico(dados.grupos, servicos)} mostrar={(n) => `${n} ${n === 1 ? 'atendimento' : 'atendimentos'}`} />
+        </div>
+      )}
       {dados.itens.length === 0 ? <p className="vazio">Nenhum atendimento com esses filtros.</p> : (
         <table className="lista">
           <thead>
             <tr>
               <th scope="col">Atendimento</th>
               <th scope="col">Registrado</th>
+              <th scope="col">Funcionário</th>
               <th scope="col">Categoria</th>
               <th scope="col">Pagamento</th>
               <th scope="col" className="valor">Valor</th>
@@ -96,6 +125,7 @@ function Resultado({ dados }) {
               <tr key={i.id}>
                 <th scope="row"><Link to={`/atendimentos/${i.id}`}>{i.falecidoNome}</Link></th>
                 <td data-rotulo="Registrado">{dia(i.criadoEm)}</td>
+                <td data-rotulo="Funcionário">{i.criadoPorNome}</td>
                 <td data-rotulo="Categoria">{i.servicoNome ?? 'Não definida'}</td>
                 <td data-rotulo="Pagamento">{PAGAMENTO[i.formaPagamento] ?? 'A definir'}</td>
                 <td data-rotulo="Valor" className="valor">{reais(i.valorCentavos)}</td>

@@ -1,23 +1,14 @@
 import { useState } from 'react'
 import { api } from '../api.js'
-import { Alerta, Confirmacao } from '../componentes.jsx'
-import { diaHora, paraIso, paraLocal, periodo } from '../formato.js'
+import { Alerta } from '../componentes.jsx'
+import { diaHora, paraIso, paraLocal } from '../formato.js'
 import { useEnvio } from '../ganchos.js'
 import Horario from './Horario.jsx'
 
 export default function Velorio({ a, mudar, avisar }) {
   // null: ainda não abriu. Ao fechar o formulário vira false e o botão recebe o foco de volta.
   const [editando, setEditando] = useState(null)
-  const [removendo, setRemovendo] = useState(false)
-  const { enviando, erro, enviar } = useEnvio()
   const v = a.velorio
-
-  const remover = () =>
-    enviar(async () => {
-      await api(`/atendimentos/${a.id}/velorio`, { metodo: 'DELETE' })
-      mudar((atual) => ({ ...atual, velorio: null }))
-      avisar('Velório removido da agenda.')
-    })
 
   function aoSalvar(velorio) {
     mudar((atual) => ({ ...atual, velorio }))
@@ -28,7 +19,6 @@ export default function Velorio({ a, mudar, avisar }) {
   return (
     <section>
       <h2>Velório</h2>
-      <Alerta erro={erro} />
       {a.status === 'cancelado' ? <p className="fraco">Atendimento cancelado não recebe velório.</p>
         : editando ? <Marcacao a={a} aoSalvar={aoSalvar} aoFechar={() => setEditando(false)} />
         : (
@@ -44,15 +34,9 @@ export default function Velorio({ a, mudar, avisar }) {
               <button type="button" className="botao" autoFocus={editando === false} onClick={() => { avisar(''); setEditando(true) }}>
                 {v ? 'Alterar velório' : 'Marcar velório'}
               </button>
-              {v && <button type="button" className="botao perigo" disabled={enviando} onClick={() => setRemovendo(true)}>Remover</button>}
             </div>
           </>
         )}
-      {removendo && v && (
-        <Confirmacao titulo="Remover o velório da agenda?" acao="Remover velório" aoFechar={() => setRemovendo(false)} aoConfirmar={remover}>
-          <p>{v.salaNome}, {periodo(v.inicio, v.fim)}. O horário ficará livre para outro atendimento.</p>
-        </Confirmacao>
-      )}
     </section>
   )
 }
@@ -73,7 +57,7 @@ function Marcacao({ a, aoSalvar, aoFechar }) {
 
   return (
     <form onSubmit={salvar} ref={form}>
-      <Horario v={v} aoMudar={setV} obrigatorio erro={erro} atendimentoId={a.id} autoFocus />
+      <Horario v={v} aoMudar={setV} erro={erro} atendimentoId={a.id} autoFocus />
       <Alerta erro={erro} />
       <div className="acoes">
         <button className="botao principal" disabled={enviando}>{enviando ? 'Salvando…' : 'Salvar velório'}</button>
