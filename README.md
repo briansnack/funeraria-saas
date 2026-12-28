@@ -18,7 +18,7 @@ Projeto de estudo e portfólio. Todos os dados de exemplo são fictícios.
 - Atendimentos com dados do falecido, do responsável e do sepultamento
 - Arquivos em cada atendimento (PDF ou imagem, até 10 MB), visíveis para quem registrou e para o dono
 - Preço padrão por serviço, com o valor guardado em cada atendimento
-- Página de valores do dono, com filtro por categoria, dia, mês e forma de pagamento
+- Página de valores do dono, com gráficos por pagamento e por serviço, quem registrou cada atendimento e filtro por categoria, dia, mês e forma de pagamento
 - Checklist de documentos criado junto com cada atendimento
 - Agenda semanal de velórios por sala, com conferência de disponibilidade ao preencher e sem conflito de horário
 - Cancelamento que libera a sala automaticamente

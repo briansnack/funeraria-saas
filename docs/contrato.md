@@ -69,14 +69,13 @@ Códigos: 400 `validacao` ou `codigo_invalido`, 401 `nao_autenticado` ou `creden
 | GET /servicos | | Servico[], por nome |
 | POST /servicos (dono) | nome, valorCentavos | 201 Servico |
 | PATCH /servicos/:id (dono) | valorCentavos | Servico; não muda atendimentos já registrados |
-| GET /valores (dono) | ?servicoId&formaPagamento&inicio&fim | `{ quantidade, totalCentavos, itens: Valor[] }`, sem cancelados; o total cobre o filtro inteiro e a lista vai até 200. `formaPagamento` aceita também `indefinido` |
+| GET /valores (dono) | ?servicoId&formaPagamento&inicio&fim | `{ quantidade, totalCentavos, grupos: { servicoId, formaPagamento, quantidade, valorCentavos }[], itens: Valor[] }`, sem cancelados; total e grupos cobrem o filtro inteiro e a lista vai até 200. `formaPagamento` aceita também `indefinido` |
 | GET /atendimentos | ?status&usuarioId | Resumo[], mais recentes primeiro, até 200 |
-| POST /atendimentos | DadosAtendimento e velorio? (salaId, inicio, fim) | 201 Atendimento |
+| POST /atendimentos | DadosAtendimento e velorio (salaId, inicio, fim) | 201 Atendimento |
 | GET /atendimentos/:id | | Atendimento |
 | PUT /atendimentos/:id | DadosAtendimento e status | Atendimento |
 | PATCH /atendimentos/:id/documentos/:documentoId | entregue | Documento |
 | PUT /atendimentos/:id/velorio | salaId, inicio, fim | Velorio (cria ou substitui) |
-| DELETE /atendimentos/:id/velorio | | 204 |
 | POST /atendimentos/:id/arquivos | bytes em `application/octet-stream`, nome em `X-Nome-Arquivo` (codificado como URI) | 201 Arquivo; PDF, JPG, PNG ou WebP até 10 MB, 20 por atendimento |
 | GET /atendimentos/:id/arquivos/:arquivoId | | o conteúdo do arquivo |
 | DELETE /atendimentos/:id/arquivos/:arquivoId | | 204 |
@@ -86,17 +85,17 @@ Códigos: 400 `validacao` ou `codigo_invalido`, 401 `nao_autenticado` ou `creden
 - Pessoa: `{ id, nome, email, papel, ativo, criadoEm }`
 - Registro: `{ id, criadoEm, usuarioNome, acao, entidade, atendimentoId, alvoNome, documentoNome }`
 - Sala: `{ id, nome }`
-- DadosAtendimento: falecidoNome, falecidoCpf?, dataObito, responsavelNome, responsavelCpf, responsavelTelefone, localSepultamento?, sepultamentoEm?, observacoes?, servicoId, formaPagamento?. No PUT, `servicoId` nulo mantém o atual. Opcional vazio vai como `null`. CPF com 11 dígitos válidos e telefone com 10 ou 11 dígitos, sem pontuação.
+- DadosAtendimento: falecidoNome, falecidoCpf?, dataObito, responsavelNome, responsavelCpf, responsavelTelefone, localSepultamento?, sepultamentoEm?, observacoes?, servicoId, formaPagamento. No PUT, `servicoId` e `formaPagamento` nulos mantêm os atuais. Opcional vazio vai como `null`. CPF com 11 dígitos válidos e telefone com 10 ou 11 dígitos, sem pontuação.
 - Resumo: `{ id, falecidoNome, responsavelNome, dataObito, status, criadoEm, valorCentavos, criadoPorNome, documentosEntregues, documentosTotal }`
 - Atendimento: id, DadosAtendimento, status, criadoEm, atualizadoEm, servicoNome, valorCentavos, criadoPorNome, `documentos: Documento[]`, `arquivos: Arquivo[]`, `velorio: Velorio | null`
 - Arquivo: `{ id, nome, tipo, tamanho, enviadoPorNome, criadoEm }`
 - Servico: `{ id, nome, valorCentavos }`
-- Valor: `{ id, criadoEm, falecidoNome, servicoNome, formaPagamento, valorCentavos }`
+- Valor: `{ id, criadoEm, falecidoNome, criadoPorNome, servicoNome, formaPagamento, valorCentavos }`
 - Documento: `{ id, nome, entregue }`
 - Velorio: `{ id, salaId, salaNome, inicio, fim }`
 - ItemAgenda: `{ id, atendimentoId, falecidoNome, salaId, salaNome, inicio, fim }`
 
-Cancelar um atendimento remove seu velório da agenda. Atendimento cancelado não aceita velório (400 `validacao`).
+Todo atendimento nasce com velório, que pode ser alterado mas não removido. Cancelar um atendimento remove seu velório da agenda. Atendimento cancelado não aceita velório (400 `validacao`).
 Atendimento de colega responde 404, como se não existisse.
 
 ## Desenvolvimento
