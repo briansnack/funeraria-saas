@@ -9,8 +9,15 @@ const enviados = [];
 const enviarCodigo = async (email) => { enviados.push(email); };
 let api, a, b;
 
-const pedirCom = (cookie, servico) => (metodo, rota, corpo) => api.chamar(metodo, rota,
-  { cookie, corpo: corpo?.servicoId === SERVICO ? { ...corpo, servicoId: servico.id } : corpo });
+// Todo atendimento nasce com velório. Quando o teste não informa um, usa uma hora só dele, longe das datas dos testes.
+let proximaHora = 24 * 365;
+const pedirCom = (cookie, { servico, sala }) => (metodo, rota, corpo) => {
+  if (corpo?.servicoId === SERVICO) corpo = { ...corpo, servicoId: servico.id };
+  if (metodo === 'POST' && rota === '/atendimentos' && corpo && !('velorio' in corpo)) {
+    corpo = { ...corpo, velorio: horario(sala.id, proximaHora, ++proximaHora) };
+  }
+  return api.chamar(metodo, rota, { cookie, corpo });
+};
 
 // Cada empresa de teste já nasce com sala, atendimento e velório.
 async function criarEmpresa() {
@@ -18,11 +25,11 @@ async function criarEmpresa() {
   const cadastro = await api.chamar('POST', '/auth/cadastro', { corpo: conta });
   assert.equal(cadastro.status, 201, cadastro.texto);
   const { corpo: servicos } = await api.chamar('GET', '/servicos', { cookie: cadastro.cookie });
-  const pedir = pedirCom(cadastro.cookie, servicos[0]);
-  const sala = (await pedir('POST', '/salas', { nome: 'Sala 1' })).corpo;
-  const atendimento = (await pedir('POST', '/atendimentos', dados())).corpo;
-  const velorio = await pedir('PUT', `/atendimentos/${atendimento.id}/velorio`, horario(sala.id, 8, 12));
-  assert.equal(velorio.status, 200, velorio.texto);
+  const sala = (await api.chamar('POST', '/salas', { cookie: cadastro.cookie, corpo: { nome: 'Sala 1' } })).corpo;
+  const pedir = pedirCom(cadastro.cookie, { servico: servicos[0], sala });
+  const criado = await pedir('POST', '/atendimentos', dados({ velorio: horario(sala.id, 8, 12) }));
+  assert.equal(criado.status, 201, criado.texto);
+  const atendimento = criado.corpo;
   return { conta, cadastro, usuario: cadastro.corpo, cookie: cadastro.cookie, pedir, sala, atendimento, servico: servicos[0] };
 }
 const hora = (h) => new Date(Date.UTC(2026, 4, 10, h)).toISOString();
@@ -94,7 +101,7 @@ const ID = randomUUID();
 const PROTEGIDAS = [
   ['GET', '/auth/eu'], ['GET', '/salas'], ['POST', '/salas'], ['GET', '/atendimentos'], ['POST', '/atendimentos'],
   ['GET', `/atendimentos/${ID}`], ['PUT', `/atendimentos/${ID}`], ['PATCH', `/atendimentos/${ID}/documentos/${ID}`],
-  ['PUT', `/atendimentos/${ID}/velorio`], ['DELETE', `/atendimentos/${ID}/velorio`], ['GET', '/agenda'],
+  ['PUT', `/atendimentos/${ID}/velorio`], ['GET', '/agenda'],
   ['GET', '/usuarios'], ['POST', '/usuarios'], ['PATCH', `/usuarios/${ID}`], ['GET', '/historico'],
   ['GET', '/disponibilidade'], ['GET', '/servicos'], ['POST', '/servicos'], ['PATCH', `/servicos/${ID}`], ['GET', '/valores'],
   ['POST', `/atendimentos/${ID}/arquivos`], ['GET', `/atendimentos/${ID}/arquivos/${ID}`], ['DELETE', `/atendimentos/${ID}/arquivos/${ID}`],
@@ -121,8 +128,9 @@ test('origem errada ou ausente: toda rota que altera dados responde 403', async 
 test('atendimento: criar, ler, alterar, listar e marcar documento', async () => {
   const criado = await a.pedir('POST', '/atendimentos', dados());
   assert.equal(criado.status, 201, criado.texto);
-  const { id, documentos, criadoEm, atualizadoEm, ...resto } = criado.corpo;
-  assert.deepEqual(resto, { ...dados({ sepultamentoEm: '2026-03-01T13:00:00.000Z', servicoId: a.servico.id }), status: 'aberto', velorio: null,
+  const { id, documentos, criadoEm, atualizadoEm, velorio, ...resto } = criado.corpo;
+  assert.equal(velorio.salaId, a.sala.id);
+  assert.deepEqual(resto, { ...dados({ sepultamentoEm: '2026-03-01T13:00:00.000Z', servicoId: a.servico.id }), status: 'aberto',
     arquivos: [], servicoNome: a.servico.nome, valorCentavos: a.servico.valorCentavos, criadoPorNome: 'Pessoa Teste' });
   assert.equal(documentos.length, 5);
   assert.ok(Date.parse(criadoEm) && Date.parse(atualizadoEm));
@@ -131,14 +139,14 @@ test('atendimento: criar, ler, alterar, listar e marcar documento', async () => 
   const documento = await a.pedir('PATCH', `/atendimentos/${id}/documentos/${documentos[0].id}`, { entregue: true });
   assert.deepEqual(documento.corpo, { ...documentos[0], entregue: true });
 
-  // Opcionais ausentes valem como null.
+  // Opcionais ausentes valem como null; serviço e pagamento ausentes ficam como estavam.
   const { falecidoCpf, localSepultamento, sepultamentoEm, observacoes, formaPagamento, servicoId, ...minimo } = dados({ falecidoNome: ' Outro Nome ' });
   const alterado = await a.pedir('PUT', `/atendimentos/${id}`, { ...minimo, status: 'concluido' });
   assert.equal(alterado.status, 200, alterado.texto);
   assert.equal(alterado.corpo.falecidoNome, 'Outro Nome');
   assert.equal(alterado.corpo.falecidoCpf, null);
   assert.equal(alterado.corpo.sepultamentoEm, null);
-  assert.equal(alterado.corpo.formaPagamento, null);
+  assert.equal(alterado.corpo.formaPagamento, 'pix');
   assert.equal(alterado.corpo.servicoId, a.servico.id);
 
   const lista = await a.pedir('GET', '/atendimentos?status=concluido');
@@ -151,7 +159,7 @@ test('atendimento: criar, ler, alterar, listar e marcar documento', async () => 
   assert.equal((await a.pedir('GET', '/atendimentos')).corpo[0].id, id);
 });
 
-test('velório: conflito, horário encostado, substituição, agenda e remoção', async () => {
+test('velório: conflito, horário encostado, substituição e agenda', async () => {
   const { sala, pedir } = a;
   const { id } = (await pedir('POST', '/atendimentos', dados())).corpo;
   const rota = `/atendimentos/${id}/velorio`;
@@ -171,9 +179,6 @@ test('velório: conflito, horário encostado, substituição, agenda e remoção
   assert.deepEqual(agenda.corpo, [{ id: velorioId, atendimentoId: id, falecidoNome: 'Falecido Teste',
     salaId: sala.id, salaNome: 'Sala 1', inicio: hora(13), fim: hora(15) }]);
   assert.equal((await pedir('GET', `/agenda?inicio=${hora(0)}&fim=${hora(23)}`)).corpo.length, 2);
-
-  assert.equal((await pedir('DELETE', rota)).status, 204);
-  verErro(await pedir('DELETE', rota), 404, 'nao_encontrado');
 });
 
 test('velório: de várias reservas simultâneas da mesma sala, só uma vence', async () => {
@@ -208,7 +213,6 @@ test('empresa A não lê nem altera nada da empresa B', async () => {
     ['PUT', `/atendimentos/${a.atendimento.id}/velorio`, horario(b.sala.id, 18, 19)],
     // Mesmo horário já ocupado em B: não pode responder "conflito", que revelaria a reserva.
     ['PUT', `/atendimentos/${a.atendimento.id}/velorio`, horario(b.sala.id, 8, 12)],
-    ['DELETE', `${alheio}/velorio`],
   ];
   const antes = (await b.pedir('GET', alheio)).corpo;
   for (const [metodo, rota, corpo] of tentativas) {
@@ -270,6 +274,8 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
     ['POST', '/atendimentos', dados({ observacoes: 'x'.repeat(5001) }), 'observacoes'],
     ['POST', '/atendimentos', dados({ servicoId: null }), 'servicoId'],
     ['POST', '/atendimentos', dados({ formaPagamento: 'cheque' }), 'formaPagamento'],
+    ['POST', '/atendimentos', dados({ formaPagamento: null }), 'formaPagamento'],
+    ['POST', '/atendimentos', dados({ velorio: null }), 'velorio'],
     ['POST', '/atendimentos', dados({ valorCentavos: 1 }), 'valorCentavos'],
     ['POST', '/atendimentos', dados({ velorio: { salaId: a.sala.id, inicio: hora(1) } }), 'velorio.fim'],
     ['POST', '/servicos', { nome: 'x', valorCentavos: -1 }, 'valorCentavos'],
@@ -287,7 +293,6 @@ test('entrada inválida e campos desconhecidos: 400 com o campo apontado', async
     ['PUT', `/atendimentos/${id}/velorio`, { ...horario(a.sala.id, 1, 2), salaId: 'x' }, 'salaId'],
     ['PUT', `/atendimentos/${id}/velorio`, { ...horario(a.sala.id, 1, 2), extra: 1 }, 'extra'],
     ['PUT', `/atendimentos/${id}/velorio`, { ...horario(a.sala.id, 1, 2), fim: '2026-02-30T10:00:00Z' }, 'fim'],
-    ['DELETE', `/atendimentos/${id}/velorio?extra=1`, undefined, 'extra'],
     ['GET', '/agenda', undefined, 'inicio'],
     ['GET', `/agenda?${periodo}&extra=1`, undefined, 'extra'],
     ['GET', `/agenda?inicio=${hora(5)}&fim=${hora(4)}`, undefined, 'fim'],
@@ -359,7 +364,7 @@ async function criarFuncionario(empresa) {
   const criado = await empresa.pedir('POST', '/usuarios', corpo);
   assert.equal(criado.status, 201, criado.texto);
   const { cookie } = await api.chamar('POST', '/auth/login', { corpo: { email: corpo.email, senha: SENHA } });
-  return { ...criado.corpo, cookie, pedir: pedirCom(cookie, empresa.servico) };
+  return { ...criado.corpo, cookie, pedir: pedirCom(cookie, empresa) };
 }
 
 test('equipe: funcionário não vê equipe, histórico nem valores', async () => {
@@ -393,7 +398,7 @@ test('histórico: mostra quem fez o quê, pagina sem repetir, filtra por pessoa 
   await f.pedir('PUT', rota, dados({ status: 'aberto' }));
   await f.pedir('PUT', rota, dados({ status: 'cancelado' }));
   const doFuncionario = (await c.pedir('GET', `/historico?usuarioId=${f.id}`)).corpo;
-  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'entregar', 'criar', 'login']);
+  assert.deepEqual(doFuncionario.itens.map((i) => i.acao), ['situacao_cancelado', 'alterar', 'entregar', 'agendar', 'criar', 'login']);
   assert.equal(doFuncionario.proximo, null);
   assert.equal(doFuncionario.itens[2].documentoNome, doF.documentos[0].nome);
   assert.equal(doFuncionario.itens[2].atendimentoId, doF.id);
@@ -428,7 +433,7 @@ test('funcionários: um não vê nem altera nada do outro; o dono vê tudo', asy
   const rota = `/atendimentos/${doF.id}`;
   for (const [metodo, caminho, corpo] of [
     ['GET', rota], ['PUT', rota, dados({ status: 'cancelado' })], ['PATCH', `${rota}/documentos/${doF.documentos[0].id}`, { entregue: true }],
-    ['PUT', `${rota}/velorio`, horario(c.sala.id, 18, 19)], ['DELETE', `${rota}/velorio`],
+    ['PUT', `${rota}/velorio`, horario(c.sala.id, 18, 19)],
     ['GET', `${rota}/arquivos/${arquivo.id}`], ['DELETE', `${rota}/arquivos/${arquivo.id}`],
   ]) verErro(await g.pedir(metodo, caminho, corpo), 404, 'nao_encontrado');
   verErro(await enviar(g, doF.id), 404, 'nao_encontrado');
@@ -498,7 +503,7 @@ test('valores: soma e filtra; preço novo não muda o que já foi registrado', a
   const c = await criarEmpresa();
   const novo = (await c.pedir('POST', '/servicos', { nome: 'Flores', valorCentavos: 10_050 })).corpo;
   verErro(await c.pedir('POST', '/servicos', { nome: 'Flores', valorCentavos: 1 }), 409, 'servico_em_uso');
-  const flores = (await c.pedir('POST', '/atendimentos', dados({ servicoId: novo.id, formaPagamento: null }))).corpo;
+  const flores = (await c.pedir('POST', '/atendimentos', dados({ servicoId: novo.id, formaPagamento: 'cartao' }))).corpo;
   assert.equal(flores.valorCentavos, 10_050);
   await c.pedir('PATCH', `/servicos/${novo.id}`, { valorCentavos: 99_999 });
   const editado = await c.pedir('PUT', `/atendimentos/${flores.id}`, dados({ servicoId: novo.id, formaPagamento: null, status: 'aberto' }));
@@ -506,13 +511,21 @@ test('valores: soma e filtra; preço novo não muda o que já foi registrado', a
   const { id: cancelado } = (await c.pedir('POST', '/atendimentos', dados())).corpo;
   await c.pedir('PUT', `/atendimentos/${cancelado}`, dados({ status: 'cancelado' }));
 
+  // Registros de antes de o pagamento ser obrigatório.
+  await emTransacao(pool, { funeraria_id: c.usuario.funeraria.id, usuario_id: c.usuario.id, papel: 'dono' },
+    (cliente) => cliente.query('update atendimentos set forma_pagamento = null where id = $1', [flores.id]));
   const ver = async (filtro = '') => (await c.pedir('GET', `/valores${filtro}`)).corpo;
   const tudo = await ver();
   assert.deepEqual([tudo.quantidade, tudo.totalCentavos], [2, 10_050 + c.servico.valorCentavos]);
+  assert.deepEqual(tudo.itens.map((i) => i.criadoPorNome), ['Pessoa Teste', 'Pessoa Teste']);
+  assert.deepEqual(tudo.grupos.toSorted((x, y) => x.valorCentavos - y.valorCentavos), [
+    { servicoId: novo.id, formaPagamento: null, quantidade: 1, valorCentavos: 10_050 },
+    { servicoId: c.servico.id, formaPagamento: 'pix', quantidade: 1, valorCentavos: c.servico.valorCentavos },
+  ].toSorted((x, y) => x.valorCentavos - y.valorCentavos));
   assert.deepEqual((await ver(`?servicoId=${novo.id}`)).itens.map((i) => i.id), [flores.id]);
   assert.deepEqual((await ver('?formaPagamento=indefinido')).itens.map((i) => i.id), [flores.id]);
   assert.deepEqual((await ver('?formaPagamento=pix')).itens.map((i) => i.id), [c.atendimento.id]);
-  assert.deepEqual(await ver('?formaPagamento=boleto'), { quantidade: 0, totalCentavos: 0, itens: [] });
+  assert.deepEqual(await ver('?formaPagamento=boleto'), { quantidade: 0, totalCentavos: 0, grupos: [], itens: [] });
   const agora = Date.now();
   const entre = (de, ate) => ver(`?inicio=${new Date(agora + de).toISOString()}&fim=${new Date(agora + ate).toISOString()}`);
   assert.equal((await entre(-3_600_000, 3_600_000)).quantidade, 2);

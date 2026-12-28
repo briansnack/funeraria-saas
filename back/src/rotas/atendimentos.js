@@ -105,7 +105,7 @@ export function rotasAtendimentos({ pool, cifra }) {
       [id, sessao.funeraria_id, ...paraColunas(body, sessao.funeraria_id, id), sessao.usuario_id]);
       await auditar(cliente, sessao, 'criar', 'atendimento', id);
       // Sala ocupada desfaz tudo: a pessoa escolhe outro horário sem deixar um registro pela metade.
-      if (body.velorio) await marcarVelorio(cliente, sessao, id, body.velorio);
+      await marcarVelorio(cliente, sessao, id, body.velorio);
       return buscarAtendimento(cliente, sessao.funeraria_id, id);
     });
     res.status(201).json(atendimento);
@@ -133,7 +133,7 @@ export function rotasAtendimentos({ pool, cifra }) {
       await cliente.query(`
         update atendimentos set falecido_nome = $3, falecido_cpf_cifrado = $4, data_obito = $5, responsavel_nome = $6,
           responsavel_cpf_cifrado = $7, responsavel_telefone_cifrado = $8, local_sepultamento = $9,
-          sepultamento_em = $10, observacoes = $11, servico_id = coalesce($12, servico_id), forma_pagamento = $13, status = $2
+          sepultamento_em = $10, observacoes = $11, servico_id = coalesce($12, servico_id), forma_pagamento = coalesce($13, forma_pagamento), status = $2
         where id = $1`, [id, body.status, ...paraColunas(body, sessao.funeraria_id, id)]);
       const acao = anterior.status === body.status ? 'alterar' : `situacao_${body.status}`;
       await auditar(cliente, sessao, acao, 'atendimento', id);
@@ -163,17 +163,6 @@ export function rotasAtendimentos({ pool, cifra }) {
       await marcarVelorio(cliente, sessao, id, body);
       return buscarVelorio(cliente, id);
     }));
-  });
-
-  rotas.delete('/:id/velorio', async (req, res) => {
-    const { id } = validar(req, { params: esquemas.id }).params;
-    const { sessao } = res.locals;
-    await emTransacao(pool, sessao, async (cliente) => {
-      const { rows: [velorio] } = await cliente.query('delete from velorios where atendimento_id = $1 returning id', [id]);
-      if (!velorio) throw naoEncontrado();
-      await auditar(cliente, sessao, 'remover', 'velorio', id);
-    });
-    res.status(204).end();
   });
 
   return rotas;

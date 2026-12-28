@@ -23,7 +23,7 @@ const LOCAIS = ['Cemitério Municipal', 'Cemitério da Saudade', 'Cemitério Par
 const OBSERVACOES = [null, null, 'Família pediu flores brancas.', 'Aguardar parentes que vêm de outra cidade.',
   'Cerimônia religiosa uma hora antes do sepultamento.', 'Família prefere contato por mensagem.'];
 
-const PAGAMENTOS = ['pix', 'pix', 'cartao', 'boleto', null];
+const PAGAMENTOS = ['pix', 'pix', 'cartao', 'boleto'];
 
 const HORA = 3_600_000;
 const sortear = (lista) => lista[randomInt(lista.length)];
@@ -141,14 +141,14 @@ async function criar(cliente, cifra) {
   return { atendimentos, velorios, registros: registros.length };
 }
 
-// Demonstração criada antes de existirem serviços e pagamento: sorteia os dois onde faltam.
+// Demonstração criada antes de serviço e pagamento serem obrigatórios: sorteia só o que falta.
 async function completar(cliente, funerariaId) {
   const { rows: servicos } = await cliente.query('select id from servicos where funeraria_id = $1', [funerariaId]);
-  const { rows } = await cliente.query('select id from atendimentos where funeraria_id = $1 and servico_id is null', [funerariaId]);
+  const { rows } = await cliente.query('select id from atendimentos where funeraria_id = $1 and (servico_id is null or forma_pagamento is null)', [funerariaId]);
   // Sem o gatilho, para a data da última alteração não virar hoje.
   await cliente.query('alter table atendimentos disable trigger marcar_atualizacao');
   for (const { id } of rows) {
-    await cliente.query('update atendimentos set servico_id = $2, forma_pagamento = $3 where id = $1',
+    await cliente.query('update atendimentos set servico_id = coalesce(servico_id, $2), forma_pagamento = coalesce(forma_pagamento, $3) where id = $1',
       [id, sortear(servicos).id, sortear(PAGAMENTOS)]);
   }
   await cliente.query('alter table atendimentos enable trigger marcar_atualizacao');
@@ -169,7 +169,7 @@ async function executar() {
     if (existente) {
       const completados = await completar(cliente, existente.funeraria_id);
       await cliente.query('commit');
-      console.log(`A funerária de demonstração já existe. Atendimentos que ganharam serviço e pagamento: ${completados}.`);
+      console.log(`A funerária de demonstração já existe. Atendimentos que ganharam serviço ou pagamento: ${completados}.`);
       return;
     }
     const total = await criar(cliente, criarCifra(chave));

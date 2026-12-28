@@ -37,7 +37,7 @@ const email = z.string().trim().toLowerCase().max(254).pipe(z.email('E-mail inv�
 const senhaNova = z.string().min(8).max(128);
 const status = z.enum(['aberto', 'em_andamento', 'concluido', 'cancelado']);
 
-const formaPagamento = z.enum(['pix', 'cartao', 'boleto']);
+const formaPagamento = z.enum(['pix', 'cartao', 'boleto'], { error: 'Escolha a forma de pagamento.' });
 const velorio = z.strictObject({ salaId: z.uuid(), inicio: instante, fim: instante });
 const valorCentavos = z.number().int().min(0, 'Valor inválido.').max(100_000_000, 'Valor alto demais.');
 
@@ -52,7 +52,7 @@ const dadosAtendimento = z.strictObject({
   sepultamentoEm: opcional(instante),
   observacoes: opcional(texto(5000)),
   servicoId: z.uuid('Escolha o serviço.'),
-  formaPagamento: opcional(formaPagamento),
+  formaPagamento,
 });
 
 export const esquemas = {
@@ -65,10 +65,12 @@ export const esquemas = {
   acessoUsuario: z.strictObject({ ativo: z.boolean() }),
   filtroHistorico: z.strictObject({ usuarioId: z.uuid().optional(), antes: z.uuid().optional() }),
   sala: z.strictObject({ nome: texto(100) }),
-  // O velório pode ser marcado junto com o registro: ou os dois são gravados, ou nenhum.
-  novoAtendimento: dadosAtendimento.extend({ velorio: opcional(velorio) }),
-  // Atendimento antigo não tem serviço; nulo mantém o que está gravado.
-  alteracaoAtendimento: dadosAtendimento.extend({ status, servicoId: opcional(z.uuid('Escolha o serviço.')) }),
+  // O velório é marcado junto com o registro: ou os dois são gravados, ou nenhum.
+  novoAtendimento: dadosAtendimento.extend({ velorio }),
+  // Atendimento antigo pode não ter serviço nem pagamento; nulo mantém o que está gravado.
+  alteracaoAtendimento: dadosAtendimento.extend({
+    status, servicoId: opcional(z.uuid('Escolha o serviço.')), formaPagamento: opcional(formaPagamento),
+  }),
   filtroAtendimentos: z.strictObject({ status: status.optional(), usuarioId: z.uuid().optional() }),
   documento: z.strictObject({ entregue: z.boolean() }),
   velorio,
